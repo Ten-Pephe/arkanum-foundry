@@ -1,0 +1,51 @@
+{
+  "ARKANUM": {
+    "Settings": {
+      "BaseUrl": {
+        "Name": "Arkanum address",
+        "Hint": "The address of your Arkanum, for example https://arkanum.example.com."
+      },
+      "Token": {
+        "Name": "Arkanum API token",
+        "Hint": "Create a token in Arkanum under Account → API tokens. Only you can see it."
+      }
+    },
+    "Compatibility": {
+      "Foundry": "Arkanum Importer needs Foundry VTT v14 or newer.",
+      "System": "Arkanum Importer needs the dnd5e game system.",
+      "SystemVersion": "Arkanum Importer needs dnd5e 6.0.3 or newer."
+    },
+    "Directory": { "Button": "Arkanum" },
+    "Sheet": { "Update": "Update from Arkanum" },
+    "Picker": {
+      "Title": "Arkanum characters",
+      "Refresh": "Refresh",
+      "Settings": "Settings",
+      "Loading": "Loading your characters…",
+      "Level": "Level",
+      "Linked": "Imported as {name}",
+      "Import": "Import",
+      "Update": "Update",
+      "Empty": "You have no characters in Arkanum yet.",
+      "UpdateTarget": "Choose the character to update {name} from."
+    },
+    "Import": {
+      "Created": "{name} was imported from Arkanum.",
+      "Updated": "{name} was updated from Arkanum."
+    },
+    "Report": {
+      "Title": "{name}: imported without activities",
+      "Intro": "These items were imported with their description only. Add their activities by hand if they need rolls."
+    },
+    "Error": {
+      "NotConfigured": "Enter your Arkanum address and API token in the module settings.",
+      "Unreachable": "Arkanum could not be reached. Check the address and that Arkanum allows this Foundry's address.",
+      "Refused": "Arkanum refused the API token. Create a new one in Arkanum and enter it in the settings.",
+      "NotFound": "That character no longer exists in Arkanum.",
+      "Server": "Arkanum answered with an error. Try again later.",
+      "UnsupportedVersion": "This Arkanum sends a newer character format. Update the Arkanum Importer module.",
+      "Invalid": "Arkanum sent character data this module could not read.",
+      "Write": "Foundry could not save the character. The actor was left as it was."
+    }
+  }
+}

@@ -1,0 +1,30 @@
+<section class="arkanum-picker">
+  {{#if targetName}}<p class="hint">{{localize "ARKANUM.Picker.UpdateTarget" name=targetName}}</p>{{/if}}
+  <div class="toolbar">
+    <button type="button" data-action="refresh"><i class="fa-solid fa-rotate"></i> {{localize "ARKANUM.Picker.Refresh"}}</button>
+    <button type="button" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "ARKANUM.Picker.Settings"}}</button>
+  </div>
+  {{#if (eq state.status "loading")}}
+    <p class="status"><i class="fa-solid fa-spinner fa-spin"></i> {{localize "ARKANUM.Picker.Loading"}}</p>
+  {{else if (eq state.status "error")}}
+    <p class="status error">{{state.message}}</p>
+  {{else}}
+    <ol class="rows">
+      {{#each state.rows as |row|}}
+        <li class="row">
+          {{#if row.portrait}}<img src="{{row.portrait}}" alt="" width="48" height="48">{{else}}<span class="no-portrait"></span>{{/if}}
+          <div class="info">
+            <strong>{{row.name}}</strong>
+            <span>{{localize "ARKANUM.Picker.Level"}} {{row.summary}}</span>
+            {{#if row.actorName}}<span class="linked">{{localize "ARKANUM.Picker.Linked" name=row.actorName}}</span>{{/if}}
+          </div>
+          <button type="button" data-action="import" data-character-id="{{row.id}}" {{#if row.busy}}disabled{{/if}}>
+            {{#if (or row.actorName ../targetName)}}{{localize "ARKANUM.Picker.Update"}}{{else}}{{localize "ARKANUM.Picker.Import"}}{{/if}}
+          </button>
+        </li>
+      {{else}}
+        <li class="empty">{{localize "ARKANUM.Picker.Empty"}}</li>
+      {{/each}}
+    </ol>
+  {{/if}}
+</section>

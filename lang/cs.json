@@ -1,0 +1,51 @@
+{
+  "ARKANUM": {
+    "Settings": {
+      "BaseUrl": {
+        "Name": "Adresa Arkanum",
+        "Hint": "Adresa vašeho Arkanum, například https://arkanum.example.com."
+      },
+      "Token": {
+        "Name": "API token Arkanum",
+        "Hint": "Token vytvoříte v Arkanum v části Účet → API tokeny. Vidíte ho jen vy."
+      }
+    },
+    "Compatibility": {
+      "Foundry": "Arkanum Importer potřebuje Foundry VTT v14 nebo novější.",
+      "System": "Arkanum Importer potřebuje herní systém dnd5e.",
+      "SystemVersion": "Arkanum Importer potřebuje dnd5e 6.0.3 nebo novější."
+    },
+    "Directory": { "Button": "Arkanum" },
+    "Sheet": { "Update": "Aktualizovat z Arkanum" },
+    "Picker": {
+      "Title": "Postavy z Arkanum",
+      "Refresh": "Obnovit",
+      "Settings": "Nastavení",
+      "Loading": "Načítám vaše postavy…",
+      "Level": "Úroveň",
+      "Linked": "Importováno jako {name}",
+      "Import": "Importovat",
+      "Update": "Aktualizovat",
+      "Empty": "V Arkanum zatím nemáte žádné postavy.",
+      "UpdateTarget": "Vyberte postavu, ze které se aktualizuje {name}."
+    },
+    "Import": {
+      "Created": "{name} byla importována z Arkanum.",
+      "Updated": "{name} byla aktualizována z Arkanum."
+    },
+    "Report": {
+      "Title": "{name}: importováno bez aktivit",
+      "Intro": "Tyto předměty mají jen popis. Pokud mají házet kostkami, doplňte jim aktivity ručně."
+    },
+    "Error": {
+      "NotConfigured": "Zadejte adresu Arkanum a API token v nastavení modulu.",
+      "Unreachable": "Arkanum není dostupné. Zkontrolujte adresu a že Arkanum povoluje adresu tohoto Foundry.",
+      "Refused": "Arkanum odmítlo API token. Vytvořte v Arkanum nový a zadejte ho v nastavení.",
+      "NotFound": "Tato postava už v Arkanum neexistuje.",
+      "Server": "Arkanum odpovědělo chybou. Zkuste to později.",
+      "UnsupportedVersion": "Toto Arkanum posílá novější formát postavy. Aktualizujte modul Arkanum Importer.",
+      "Invalid": "Arkanum poslalo data postavy, která modul neumí přečíst.",
+      "Write": "Foundry nedokázalo postavu uložit. Postava zůstala beze změny."
+    }
+  }
+}

@@ -1,0 +1,104 @@
+import { MODULE_ID } from "../mapper/foundry-data.js";
+import { fetchCharacterList } from "./client.js";
+import { findImportedActor, importCharacter } from "./importer.js";
+import { errorMessageKey } from "./messages.js";
+import { pickerRows, type PickerRow } from "./picker-model.js";
+import { readConnection } from "./settings.js";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+type PickerState =
+  { status: "loading" } | { status: "error"; message: string } | { status: "ready"; rows: PickerRow[] };
+
+export class CharacterPicker extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: `${MODULE_ID}-picker`,
+    classes: [MODULE_ID],
+    window: { title: "ARKANUM.Picker.Title", icon: "fa-solid fa-dragon", resizable: true },
+    position: { width: 480, height: 560 },
+    actions: {
+      import: CharacterPicker.#onImport,
+      refresh: CharacterPicker.#onRefresh,
+      settings: CharacterPicker.#onSettings,
+    },
+  };
+
+  static PARTS = { body: { template: `modules/${MODULE_ID}/templates/picker.hbs`, scrollable: [".rows"] } };
+
+  #state: PickerState = { status: "loading" };
+  #busy = new Set<string>();
+  #target: any;
+
+  constructor(options: { target?: any } = {}) {
+    super(options);
+    this.#target = options.target ?? null;
+  }
+
+  async _prepareContext(): Promise<Record<string, unknown>> {
+    const state =
+      this.#state.status === "ready"
+        ? { ...this.#state, rows: this.#state.rows.map((row) => ({ ...row, busy: this.#busy.has(row.id) })) }
+        : this.#state;
+    return { state, targetName: this.#target?.name ?? null };
+  }
+
+  async _onFirstRender(): Promise<void> {
+    await this.#load();
+  }
+
+  async #load(): Promise<void> {
+    this.#state = { status: "loading" };
+    this.render();
+    const result = await fetchCharacterList(readConnection());
+    this.#state = result.ok
+      ? {
+          status: "ready",
+          rows: pickerRows(result.value, (id) => findImportedActor(id)?.name ?? null),
+        }
+      : { status: "error", message: game.i18n.localize(errorMessageKey(result.error)) };
+    this.render();
+  }
+
+  static async #onRefresh(this: CharacterPicker): Promise<void> {
+    await this.#load();
+  }
+
+  static #onSettings(): void {
+    game.settings.sheet?.render({ force: true, tab: MODULE_ID });
+  }
+
+  static async #onImport(this: CharacterPicker, _event: Event, target: HTMLElement): Promise<void> {
+    const characterId = target.dataset.characterId;
+    if (!characterId || this.#busy.has(characterId)) return;
+    this.#busy.add(characterId);
+    this.render();
+    const outcome = await importCharacter(characterId, this.#target);
+    this.#busy.delete(characterId);
+    if (!outcome.ok) {
+      ui.notifications.error(game.i18n.localize(errorMessageKey(outcome.error)));
+      this.render();
+      return;
+    }
+    ui.notifications.info(
+      game.i18n.format(outcome.created ? "ARKANUM.Import.Created" : "ARKANUM.Import.Updated", {
+        name: outcome.actor.name,
+      }),
+    );
+    if (outcome.withoutRules.length > 0) await showReport(outcome.actor.name, outcome.withoutRules);
+    if (this.#target) {
+      await this.close();
+      return;
+    }
+    await this.#load();
+  }
+}
+
+async function showReport(actorName: string, names: readonly string[]): Promise<void> {
+  const escape = foundry.utils.escapeHTML ?? ((text: string) => text);
+  const list = names.map((name) => `<li>${escape(name)}</li>`).join("");
+  await foundry.applications.api.DialogV2.prompt({
+    window: { title: game.i18n.format("ARKANUM.Report.Title", { name: actorName }) },
+    content: `<p>${game.i18n.localize("ARKANUM.Report.Intro")}</p><ul>${list}</ul>`,
+    ok: { label: "OK" },
+  });
+}
