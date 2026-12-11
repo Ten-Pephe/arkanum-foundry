@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "app": "arkanum",
+    "characterId": "chr_wizard01",
+    "updatedAt": "2026-12-11T10:00:00.000Z",
+    "language": "cs"
+  },
+  "rules": "2024",
+  "character": {
+    "name": "Player Hero",
+    "portrait": null,
+    "abilities": {
+      "str": { "score": 8, "saveProficient": false },
+      "dex": { "score": 14, "saveProficient": false },
+      "con": { "score": 14, "saveProficient": false },
+      "int": { "score": 18, "saveProficient": true },
+      "wis": { "score": 12, "saveProficient": true },
+      "cha": { "score": 10, "saveProficient": false }
+    },
+    "skills": { "arc": 1, "his": 1, "inv": 2, "prc": 1 },
+    "hp": { "max": 32 },
+    "ac": { "calc": "default", "flat": null, "formula": "" },
+    "movement": { "walk": 30 },
+    "senses": { "darkvision": 60, "blindsight": 0, "tremorsense": 0, "truesight": 0 },
+    "languages": ["common", "elvish", "draconic"],
+    "weaponProficiencies": ["sim"],
+    "armorProficiencies": [],
+    "currency": { "pp": 0, "gp": 75, "ep": 0, "sp": 4, "cp": 0 }
+  },
+  "classes": [
+    {
+      "sourceId": "class:wizard",
+      "name": "Wizard",
+      "identifier": "wizard",
+      "level": 5,
+      "hitDie": "d6",
+      "spellcasting": { "progression": "full", "ability": "int" },
+      "subclass": { "sourceId": "subclass:wizard-evoker", "name": "Evoker", "identifier": "evoker" }
+    }
+  ],
+  "species": { "sourceId": "species:elf", "name": "Elf", "identifier": "elf" },
+  "background": { "sourceId": "background:sage", "name": "Sage", "identifier": "sage" },
+  "items": [
+    {
+      "kind": "spell",
+      "sourceId": "spell:fireball",
+      "name": "Fireball",
+      "localName": "Ohnivá koule",
+      "description": "<p>A bright streak flashes from you.</p>",
+      "level": 3,
+      "school": "evo",
+      "components": {
+        "vocal": true,
+        "somatic": true,
+        "material": true,
+        "materials": "a ball of bat guano and sulfur"
+      },
+      "prepared": "prepared",
+      "sourceClass": "wizard",
+      "activation": { "type": "action", "value": 1 },
+      "range": { "value": 150, "units": "ft" },
+      "target": { "template": { "type": "sphere", "size": 20 }, "affects": { "type": "creature" } },
+      "duration": { "units": "inst" },
+      "mechanics": [
+        {
+          "kind": "save",
+          "abilities": ["dex"],
+          "dc": { "calculation": "spellcasting" },
+          "onSave": "half",
+          "damage": [
+            { "number": 8, "denomination": 6, "types": ["fire"], "scaling": { "mode": "whole", "number": 1 } }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "spell",
+      "sourceId": "spell:fire-bolt",
+      "name": "Fire Bolt",
+      "level": 0,
+      "school": "evo",
+      "components": { "vocal": true, "somatic": true, "material": false },
+      "prepared": "always",
+      "sourceClass": "wizard",
+      "activation": { "type": "action", "value": 1 },
+      "range": { "value": 120, "units": "ft" },
+      "target": { "affects": { "type": "creature", "count": 1 } },
+      "duration": { "units": "inst" },
+      "mechanics": [
+        {
+          "kind": "attack",
+          "attackType": "ranged",
+          "classification": "spell",
+          "damage": [
+            {
+              "number": 1,
+              "denomination": 10,
+              "types": ["fire"],
+              "scaling": { "mode": "whole", "number": 1 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "spell",
+      "sourceId": "spell:shield",
+      "name": "Shield",
+      "level": 1,
+      "school": "abj",
+      "components": { "vocal": true, "somatic": true, "material": false },
+      "prepared": "prepared",
+      "sourceClass": "wizard",
+      "activation": { "type": "reaction", "value": 1, "condition": "when you are hit by an attack roll" },
+      "range": { "units": "self" },
+      "duration": { "value": 1, "units": "round" },
+      "mechanics": [{ "kind": "utility" }]
+    },
+    {
+      "kind": "weapon",
+      "sourceId": "item:quarterstaff",
+      "name": "Quarterstaff",
+      "weaponType": "simpleM",
+      "baseItem": "quarterstaff",
+      "damage": { "number": 1, "denomination": 6, "types": ["bludgeoning"] },
+      "versatile": { "number": 1, "denomination": 8, "types": ["bludgeoning"] },
+      "properties": ["ver"],
+      "mastery": "topple",
+      "equipped": true,
+      "weight": 4
+    },
+    {
+      "kind": "feature",
+      "sourceId": "classfeature:wizard:arcane-recovery",
+      "name": "Arcane Recovery",
+      "origin": "class",
+      "originIdentifier": "wizard",
+      "level": 1,
+      "description": "<p>Recover expended spell slots during a Short Rest.</p>",
+      "uses": { "max": "1", "recovery": [{ "period": "lr" }] }
+    },
+    {
+      "kind": "feature",
+      "sourceId": "homebrew:feature:library-dreams",
+      "name": "Library Dreams",
+      "origin": "other",
+      "description": "<p>You dream of distant libraries.</p>"
+    }
+  ]
+}

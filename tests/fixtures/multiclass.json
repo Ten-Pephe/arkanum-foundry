@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "source": { "app": "arkanum", "characterId": "chr_multi01", "updatedAt": "2026-12-11T10:00:00.000Z" },
+  "rules": "2024",
+  "character": {
+    "name": "Ilse Varn",
+    "abilities": {
+      "str": { "score": 15, "saveProficient": true },
+      "dex": { "score": 13, "saveProficient": false },
+      "con": { "score": 14, "saveProficient": true },
+      "int": { "score": 16, "saveProficient": false },
+      "wis": { "score": 10, "saveProficient": false },
+      "cha": { "score": 8, "saveProficient": false }
+    },
+    "skills": { "ath": 1, "arc": 1 },
+    "hp": { "max": 38 },
+    "ac": { "calc": "default" },
+    "movement": { "walk": 30 },
+    "languages": ["common"]
+  },
+  "classes": [
+    { "sourceId": "class:fighter", "name": "Fighter", "identifier": "fighter", "level": 2, "hitDie": "d10" },
+    {
+      "sourceId": "class:wizard",
+      "name": "Wizard",
+      "identifier": "wizard",
+      "level": 3,
+      "hitDie": "d6",
+      "spellcasting": { "progression": "full", "ability": "int" },
+      "subclass": { "sourceId": "subclass:wizard-abjurer", "name": "Abjurer", "identifier": "abjurer" }
+    }
+  ],
+  "species": { "sourceId": "species:human", "name": "Human", "identifier": "human" },
+  "background": { "sourceId": "background:soldier", "name": "Soldier", "identifier": "soldier" },
+  "items": []
+}
