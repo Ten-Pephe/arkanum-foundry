@@ -1,0 +1,4 @@
+[submodule "vendor/ddb-importer"]
+	path = vendor/ddb-importer
+	url = https://github.com/mrprimate/ddb-importer
+	shallow = true

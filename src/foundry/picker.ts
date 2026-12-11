@@ -2,7 +2,7 @@ import { MODULE_ID } from "../mapper/foundry-data.js";
 import { fetchCharacterList } from "./client.js";
 import { findImportedActor, importCharacter, importFile, type ImportOutcome } from "./importer.js";
 import { errorMessageKey } from "./messages.js";
-import { pickerRows, type PickerRow } from "./picker-model.js";
+import { pickerRows, reportSections, type PickerRow, type ReportSection } from "./picker-model.js";
 import { readConnection } from "./settings.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -102,7 +102,8 @@ export class CharacterPicker extends HandlebarsApplicationMixin(ApplicationV2) {
         name: outcome.actor.name,
       }),
     );
-    if (outcome.withoutRules.length > 0) await showReport(outcome.actor.name, outcome.withoutRules);
+    const sections = reportSections(outcome);
+    if (sections.length > 0) await showReport(outcome.actor.name, sections);
     if (this.#target) {
       await this.close();
       return;
@@ -111,12 +112,17 @@ export class CharacterPicker extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 }
 
-async function showReport(actorName: string, names: readonly string[]): Promise<void> {
+async function showReport(actorName: string, sections: readonly ReportSection[]): Promise<void> {
   const escape = foundry.utils.escapeHTML ?? ((text: string) => text);
-  const list = names.map((name) => `<li>${escape(name)}</li>`).join("");
+  const content = sections
+    .map((section) => {
+      const list = section.names.map((name) => `<li>${escape(name)}</li>`).join("");
+      return `<p>${game.i18n.localize(section.intro)}</p>${list ? `<ul>${list}</ul>` : ""}`;
+    })
+    .join("");
   await foundry.applications.api.DialogV2.prompt({
     window: { title: game.i18n.format("ARKANUM.Report.Title", { name: actorName }) },
-    content: `<p>${game.i18n.localize("ARKANUM.Report.Intro")}</p><ul>${list}</ul>`,
+    content,
     ok: { label: "OK" },
   });
 }

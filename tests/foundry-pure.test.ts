@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { apiUrl, fetchCharacterExport, fetchCharacterList } from "../src/foundry/client.js";
 import { checkCompatibility, isNewerOrEqual } from "../src/foundry/compatibility.js";
-import { pickerRows } from "../src/foundry/picker-model.js";
+import { pickerRows, reportSections } from "../src/foundry/picker-model.js";
 import { decodePortrait } from "../src/foundry/portrait.js";
 
 const connection = { baseUrl: "https://arkanum.example.com/", token: "ark_secret" };
@@ -127,5 +127,31 @@ describe("portrait", () => {
     expect([...decoded!.bytes.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
     expect(decodePortrait("data:text/html;base64,PGI+")).toBeNull();
     expect(decodePortrait("https://example.com/a.png")).toBeNull();
+  });
+});
+
+describe("reportSections", () => {
+  const empty = { unavailable: false, needsDdbImporter: [], failed: [] };
+
+  it("is empty when nothing needs saying", () => {
+    expect(reportSections({ withoutRules: [], enrichment: empty })).toEqual([]);
+  });
+
+  it("lists each kind of note in order", () => {
+    expect(
+      reportSections({
+        withoutRules: ["Library Dreams"],
+        enrichment: {
+          unavailable: true,
+          needsDdbImporter: ["Arcane Recovery"],
+          failed: ["Horn of Blasting"],
+        },
+      }),
+    ).toEqual([
+      { intro: "ARKANUM.Report.RulesUnavailable", names: [] },
+      { intro: "ARKANUM.Report.Intro", names: ["Library Dreams"] },
+      { intro: "ARKANUM.Report.NeedsDdbImporter", names: ["Arcane Recovery"] },
+      { intro: "ARKANUM.Report.RulesFailed", names: ["Horn of Blasting"] },
+    ]);
   });
 });
