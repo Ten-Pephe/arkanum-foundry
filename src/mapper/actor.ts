@@ -1,4 +1,4 @@
-import { skillSchema, type CharacterExport, type ExportClass } from "../export/schema.js";
+import { skillSchema, type CharacterExport, type ExportClass, type ScaleValue } from "../export/schema.js";
 import { importFlags, MODULE_ID, type FoundryActorData, type FoundryItemData } from "./foundry-data.js";
 import { stableId } from "./ids.js";
 
@@ -149,6 +149,55 @@ function spellcasting(value: ExportClass["spellcasting"]): Record<string, unknow
   };
 }
 
+function scaleEntry(value: ScaleValue): Record<string, unknown> {
+  switch (value.type) {
+    case "dice":
+      return { number: value.number, faces: value.faces };
+    case "distance":
+    case "number":
+    case "string":
+      return { value: value.value };
+  }
+}
+
+export function scaleAdvancements(
+  owner: string,
+  values: Record<string, ScaleValue>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([identifier, value]) => {
+      const id = stableId(`${owner}:scale:${identifier}`);
+      return [
+        id,
+        {
+          _id: id,
+          type: "ScaleValue",
+          configuration: {
+            identifier,
+            type: value.type,
+            distance: { units: value.type === "distance" ? value.units : "" },
+            scale: { "1": scaleEntry(value) },
+          },
+          value: {},
+          hint: "",
+          flags: {},
+        },
+      ];
+    }),
+  );
+}
+
+export function scaleKeys(data: CharacterExport): Set<string> {
+  const owners = [
+    ...data.classes.flatMap((entry) => [entry, ...(entry.subclass ? [entry.subclass] : [])]),
+    ...(data.species ? [data.species] : []),
+    ...(data.background ? [data.background] : []),
+  ];
+  return new Set(
+    owners.flatMap((owner) => Object.keys(owner.scaleValues).map((key) => `${owner.identifier}.${key}`)),
+  );
+}
+
 export function mapClasses(data: CharacterExport): FoundryItemData[] {
   const characterId = data.source.characterId;
   return data.classes.flatMap((entry) => {
@@ -162,7 +211,7 @@ export function mapClasses(data: CharacterExport): FoundryItemData[] {
         levels: entry.level,
         hd: { denomination: entry.hitDie, spent: entry.hitDiceSpent, additional: "" },
         spellcasting: spellcasting(entry.spellcasting),
-        advancement: [],
+        advancement: scaleAdvancements(`${characterId}:${entry.sourceId}`, entry.scaleValues),
         source: { rules: "2024" },
       },
       effects: [],
@@ -177,7 +226,10 @@ export function mapClasses(data: CharacterExport): FoundryItemData[] {
         identifier: entry.subclass.identifier,
         classIdentifier: entry.identifier,
         spellcasting: spellcasting(entry.subclass.spellcasting),
-        advancement: [],
+        advancement: scaleAdvancements(
+          `${characterId}:${entry.subclass.sourceId}`,
+          entry.subclass.scaleValues,
+        ),
         source: { rules: "2024" },
       },
       effects: [],
@@ -198,7 +250,7 @@ export function mapOrigins(data: CharacterExport): FoundryItemData[] {
       system: {
         identifier: data.species.identifier,
         description: { value: data.species.description, chat: "" },
-        advancement: [],
+        advancement: scaleAdvancements(`${characterId}:${data.species.sourceId}`, data.species.scaleValues),
         movement: { speeds: { walk: String(data.character.movement.walk) }, units: "ft" },
         senses: { ranges: { darkvision: data.character.senses.darkvision || null }, units: "ft" },
         type: { value: data.character.creatureType },
@@ -216,7 +268,10 @@ export function mapOrigins(data: CharacterExport): FoundryItemData[] {
       system: {
         identifier: data.background.identifier,
         description: { value: data.background.description, chat: "" },
-        advancement: [],
+        advancement: scaleAdvancements(
+          `${characterId}:${data.background.sourceId}`,
+          data.background.scaleValues,
+        ),
         source: { rules: "2024" },
       },
       effects: [],

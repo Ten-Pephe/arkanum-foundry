@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseCharacterExport, type CharacterExport } from "../src/export/schema.js";
 import { mapExport, planUpdate, type ExistingItem } from "../src/mapper/index.js";
 import { MODULE_ID } from "../src/mapper/foundry-data.js";
+import { scaleKeys } from "../src/mapper/actor.js";
 
 function fixture(name: string): CharacterExport {
   const parsed = parseCharacterExport(
@@ -72,7 +73,7 @@ describe("actor", () => {
 });
 
 describe("classes and origins", () => {
-  it("creates class and subclass items without advancements", () => {
+  it("creates class and subclass items with no advancements but scale values", () => {
     const mapped = mapExport(fixture("multiclass"), null);
     const classes = mapped.items.filter((entry) => entry.type === "class");
     expect(classes.map((entry) => [entry.name, entry.system.levels])).toEqual([
@@ -80,13 +81,43 @@ describe("classes and origins", () => {
       ["Wizard", 3],
     ]);
     const subclass = item(mapped, "Abjurer");
-    expect(subclass.system).toMatchObject({ classIdentifier: "wizard", advancement: [] });
+    expect(subclass.system).toMatchObject({ classIdentifier: "wizard", advancement: {} });
     expect(
       mapped.items.every(
-        (entry) => !("advancement" in entry.system) || (entry.system.advancement as []).length === 0,
+        (entry) =>
+          !("advancement" in entry.system) || Object.keys(entry.system.advancement as object).length === 0,
       ),
     ).toBe(true);
     expect((item(mapped, "Wizard").system.spellcasting as { progression: string }).progression).toBe("full");
+  });
+
+  it("turns scale values into dnd5e ScaleValue advancements", () => {
+    const data = fixture("multiclass");
+    data.classes[0]!.scaleValues = {
+      "second-wind": { type: "number", value: 2 },
+      die: { type: "dice", number: null, faces: 8 },
+    };
+    const advancements = Object.values(
+      item(mapExport(data, null), "Fighter").system.advancement as Record<string, any>,
+    );
+    expect(advancements).toEqual([
+      expect.objectContaining({
+        type: "ScaleValue",
+        configuration: expect.objectContaining({
+          identifier: "second-wind",
+          type: "number",
+          scale: { "1": { value: 2 } },
+        }),
+      }),
+      expect.objectContaining({
+        configuration: expect.objectContaining({
+          identifier: "die",
+          type: "dice",
+          scale: { "1": { number: null, faces: 8 } },
+        }),
+      }),
+    ]);
+    expect(scaleKeys(data)).toEqual(new Set(["fighter.second-wind", "fighter.die"]));
   });
 
   it("adds species and background items", () => {

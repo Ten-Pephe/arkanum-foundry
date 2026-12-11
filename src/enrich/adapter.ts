@@ -7,6 +7,8 @@ type Activity = Record<string, any> & { _id: string; type: string };
 export interface EnrichContext {
   classNames: ReadonlyMap<string, { klass: string; subKlass: string | null }>;
   species: string | null;
+  acIsFinal: boolean;
+  scaleValues: ReadonlySet<string>;
   midiAutomations: boolean;
   behaviorTypes: ReadonlySet<string> | null;
 }
@@ -25,6 +27,23 @@ export interface EnrichResult {
 
 const DDB_ONLY_ACTIVITY = /^Unknown Activity Type: /;
 
+const FINAL_AC = new Set(["flat", "natural", "custom"]);
+
+const FINAL_KEYS = [
+  /^system\.abilities\.\w+\.(value|proficient)$/,
+  /^system\.skills\.\w+\.value$/,
+  /^system\.tools\.\w+\.value$/,
+  /^system\.attributes\.movement\.(speeds\.\w+|bonus|walk|fly|swim|climb|burrow)$/,
+  /^system\.attributes\.senses\./,
+  /^system\.attributes\.init\./,
+  /^system\.attributes\.hp\./,
+  /^system\.traits\.size$/,
+  /^system\.bonuses\.(mwak|rwak|msak|rsak)\.(attack|damage)$/,
+  /^system\.rolls\.(attack|damage)\.\w+\.bonus$/,
+];
+
+const FINAL_AC_KEY = /^system\.attributes\.ac\.(bonus|flat|calc|formula|armor|base|shield|cover)$/;
+
 function titleCase(identifier: string): string {
   return identifier
     .split("-")
@@ -34,7 +53,11 @@ function titleCase(identifier: string): string {
 
 export function enrichContext(
   data: CharacterExport,
-  options: { midiAutomations: boolean; behaviorTypes: ReadonlySet<string> | null },
+  options: {
+    midiAutomations: boolean;
+    behaviorTypes: ReadonlySet<string> | null;
+    scaleValues?: ReadonlySet<string>;
+  },
 ): EnrichContext {
   const classNames = new Map<string, { klass: string; subKlass: string | null }>();
   for (const entry of data.classes) {
@@ -42,7 +65,13 @@ export function enrichContext(
     classNames.set(entry.identifier, { klass, subKlass: entry.subclass?.name ?? null });
     if (entry.subclass) classNames.set(entry.subclass.identifier, { klass, subKlass: entry.subclass.name });
   }
-  return { classNames, species: data.species?.name ?? null, ...options };
+  return {
+    classNames,
+    species: data.species?.name ?? null,
+    acIsFinal: FINAL_AC.has(data.character.ac.calc),
+    ...options,
+    scaleValues: options.scaleValues ?? new Set(),
+  };
 }
 
 function enricherClass(item: ExportItem, vendor: DdbVendor): any {
@@ -118,7 +147,19 @@ function createParser(
   });
 }
 
-const CARRIED_FIELDS = ["damage", "save", "healing", "attack", "roll"];
+const CARRIED_FIELDS = [
+  "damage",
+  "save",
+  "healing",
+  "attack",
+  "roll",
+  "activation",
+  "consumption",
+  "range",
+  "target",
+  "duration",
+  "uses",
+];
 
 function retyped(
   parser: any,
@@ -193,6 +234,46 @@ async function applyPrimaryActivities(parser: any, enricher: any): Promise<Activ
   return dropRest ? rest : [];
 }
 
+function dedupeConsumption(result: FoundryItemData): void {
+  for (const activity of Object.values((result.system["activities"] ?? {}) as Record<string, Activity>)) {
+    const targets = activity["consumption"]?.targets;
+    if (!Array.isArray(targets)) continue;
+    const seen = new Set<string>();
+    activity["consumption"].targets = targets.filter((target: { type?: string; target?: string }) => {
+      const key = `${target.type}:${target.target ?? ""}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+}
+
+function keepArkanumActivitiesWhenNoneLeft(result: FoundryItemData, base: FoundryItemData): void {
+  const left = Object.keys((result.system["activities"] ?? {}) as object);
+  const original = (base.system["activities"] ?? {}) as Record<string, Activity>;
+  if (left.length === 0 && Object.keys(original).length > 0)
+    result.system["activities"] = structuredClone(original);
+}
+
+function keepArkanumUses(result: FoundryItemData, base: FoundryItemData): void {
+  const uses = base.system["uses"] as { max?: string } | undefined;
+  if (filled(uses?.max)) result.system["uses"] = structuredClone(uses);
+}
+
+function neutralizePassiveEffects(result: FoundryItemData, context: EnrichContext): void {
+  const isFinal = (key: string) =>
+    FINAL_KEYS.some((pattern) => pattern.test(key)) || (context.acIsFinal && FINAL_AC_KEY.test(key));
+  result.effects = result.effects.filter((effect: Record<string, any>) => {
+    if (!effect["transfer"] || effect["disabled"]) return true;
+    const holder = effect["system"]?.changes ? effect["system"] : effect;
+    const changes = (holder.changes ?? []) as { key: string }[];
+    const kept = changes.filter((change) => !isFinal(String(change.key)));
+    if (kept.length === changes.length) return true;
+    holder.changes = kept;
+    return kept.length > 0 || (effect["statuses"] ?? []).length > 0;
+  });
+}
+
 function carryNumbersToAdded(parser: any, before: ReadonlySet<string>, dropped: Activity[]): void {
   const added = Object.values((parser.data.system.activities ?? {}) as Record<string, Activity>).filter(
     (activity) => !before.has(activity._id),
@@ -221,14 +302,15 @@ function baseSave(data: FoundryItemData): Activity["save"] | null {
   );
 }
 
-function fillEmptySaves(result: FoundryItemData, base: FoundryItemData): void {
+function fillEmptySaves(result: FoundryItemData, base: FoundryItemData, defaultAbility: string): void {
   const save = baseSave(base);
   for (const activity of Object.values((result.system["activities"] ?? {}) as Record<string, Activity>)) {
     const dc = activity["save"]?.dc;
     if (activity.type !== "save" || !dc || filled(dc.calculation) || filled(dc.formula)) continue;
     if (save) activity["save"] = { ...activity["save"], ability: [...save.ability], dc: { ...save.dc } };
-    else if (result.type === "spell") activity["save"].dc = { calculation: "spellcasting", formula: "" };
-    else
+    else if (result.type === "spell" && activity["save"].ability?.join() !== defaultAbility) {
+      activity["save"].dc = { calculation: "spellcasting", formula: "" };
+    } else
       throw new Error(
         `ddb rule needs a save DC that the export does not have (${activity["name"] || "save"})`,
       );
@@ -244,6 +326,11 @@ function dropUnknownBehaviors(result: FoundryItemData, known: ReadonlySet<string
       );
     }
   }
+}
+
+function scaleReferences(data: unknown): string[] {
+  const found = JSON.stringify(data).match(/@scale\.[\w-]+\.[\w-]+/g) ?? [];
+  return [...new Set(found.map((reference) => reference.slice("@scale.".length)))];
 }
 
 function isPlainData(value: unknown): boolean {
@@ -279,8 +366,18 @@ export async function enrichItem(
   await enricher.cleanup();
 
   const result = parser.data as FoundryItemData;
-  fillEmptySaves(result, data);
+  keepArkanumActivitiesWhenNoneLeft(result, data);
+  keepArkanumUses(result, data);
+  dedupeConsumption(result);
+  fillEmptySaves(result, data, Object.keys(CONFIG.DND5E.abilities ?? {})[0] ?? "str");
   dropUnknownBehaviors(result, context.behaviorTypes);
+  neutralizePassiveEffects(result, context);
+  const missingScales = scaleReferences(result).filter((key) => !context.scaleValues.has(key));
+  if (missingScales.length > 0) {
+    throw new Error(
+      `ddb rule uses scale values the imported classes do not have: ${missingScales.join(", ")}`,
+    );
+  }
   if (!isPlainData(result)) throw new Error("enriched item is not plain data");
   return { ...result, flags: { ...result.flags, [MODULE_ID]: data.flags[MODULE_ID] } };
 }

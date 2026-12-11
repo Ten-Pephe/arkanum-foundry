@@ -5,8 +5,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 import { ddbEsbuildPlugin } from "../build/ddb-resolve.mjs";
-import { parseCharacterExport, type CharacterExport } from "../src/export/schema.js";
+import { exportItemSchema, parseCharacterExport, type CharacterExport } from "../src/export/schema.js";
 import { mapExport } from "../src/mapper/index.js";
+import { scaleKeys } from "../src/mapper/actor.js";
 import { enrichContext, enrichItems } from "../src/enrich/adapter.js";
 import { installDdbRuntime, type DdbVendor } from "../src/enrich/runtime.js";
 
@@ -48,13 +49,23 @@ async function enrich(name: string, midiAutomations = false) {
   return enrichItems(
     mapped.items,
     data,
-    enrichContext(data, { midiAutomations, behaviorTypes: BEHAVIORS }),
+    enrichContext(data, { midiAutomations, behaviorTypes: BEHAVIORS, scaleValues: scaleKeys(data) }),
     vendor,
   );
 }
 
 function context(data: CharacterExport) {
-  return enrichContext(data, { midiAutomations: false, behaviorTypes: BEHAVIORS });
+  return enrichContext(data, {
+    midiAutomations: false,
+    behaviorTypes: BEHAVIORS,
+    scaleValues: scaleKeys(data),
+  });
+}
+
+function withItem(name: string, extra: Record<string, unknown>): CharacterExport {
+  const data = fixture(name);
+  data.items.push(exportItemSchema.parse(extra));
+  return data;
 }
 
 function named(result: Awaited<ReturnType<typeof enrich>>, name: string) {
@@ -90,12 +101,7 @@ describe("ddb-importer enrichment", () => {
   it("keeps an item without ddb rules as it was mapped", async () => {
     const data = fixture("ranger");
     const mapped = mapExport(data, null);
-    const result = await enrichItems(
-      mapped.items,
-      data,
-      enrichContext(data, { midiAutomations: false, behaviorTypes: BEHAVIORS }),
-      vendor,
-    );
+    const result = await enrichItems(mapped.items, data, context(data), vendor);
     const before = mapped.items.find((item) => item.name === "Arkanum Homebrew Trick");
     expect(named(result, "Arkanum Homebrew Trick")).toEqual(before);
     expect(result.enriched).not.toContain("Arkanum Homebrew Trick");
@@ -129,12 +135,7 @@ describe("ddb-importer enrichment", () => {
   it("keeps items whose ddb rules need ddb-importer itself as mapped", async () => {
     const data = fixture("wizard");
     const mapped = mapExport(data, null);
-    const result = await enrichItems(
-      mapped.items,
-      data,
-      enrichContext(data, { midiAutomations: false, behaviorTypes: BEHAVIORS }),
-      vendor,
-    );
+    const result = await enrichItems(mapped.items, data, context(data), vendor);
     expect(result.needsDdbImporter).toEqual(["Arcane Recovery"]);
     expect(named(result, "Arcane Recovery")).toEqual(
       mapped.items.find((item) => item.name === "Arcane Recovery"),
@@ -185,6 +186,81 @@ describe("ddb-importer enrichment", () => {
         .map((behavior: { type: string }) => behavior.type)
         .every((type: string) => BEHAVIORS.has(type)),
     ).toBe(true);
+  });
+
+  it("uses Arkanum's item uses and one consumption target for Second Wind", async () => {
+    const result = await enrich("fighter");
+    const secondWind = named(result, "Second Wind");
+    expect((secondWind.system["uses"] as { max: string }).max).toBe("3");
+    const [heal] = activities(secondWind);
+    expect(heal!["consumption"].targets).toEqual([expect.objectContaining({ type: "itemUses" })]);
+  });
+
+  it("keeps Arkanum's activation and uses when ddb changes the activity type", async () => {
+    const data = withItem("fighter", {
+      kind: "feature",
+      sourceId: "classfeature:fighter:second-wind-2",
+      name: "Second Wind",
+      origin: "class",
+      originIdentifier: "fighter",
+      activation: { type: "bonus", value: 1 },
+      uses: { max: "2", recovery: [{ period: "lr" }] },
+    });
+    data.items = data.items.filter((item) => item.sourceId !== "classfeature:fighter:second-wind");
+    const result = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    const [heal] = activities(named(result, "Second Wind"));
+    expect(heal!["type"]).toBe("heal");
+    expect(heal!["activation"]).toMatchObject({ type: "bonus", value: 1 });
+    expect(heal!["consumption"].targets).toEqual([expect.objectContaining({ type: "itemUses" })]);
+  });
+
+  it("drops passive changes to values Arkanum sends as final", async () => {
+    const data = withItem("fighter", {
+      kind: "feature",
+      sourceId: "feat:child-of-the-sea",
+      name: "Child of the Sea",
+      origin: "feat",
+    });
+    const result = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    expect(result.enriched).toContain("Child of the Sea");
+    expect(named(result, "Child of the Sea").effects).toEqual([]);
+  });
+
+  it("keeps Arkanum's activities when the ddb rule wants none", async () => {
+    const data = withItem("fighter", {
+      kind: "feature",
+      sourceId: "feat:child-of-the-sea",
+      name: "Child of the Sea",
+      origin: "feat",
+      mechanics: [{ kind: "utility", name: "Hold Breath" }],
+    });
+    const result = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    expect(activities(named(result, "Child of the Sea")).map((activity) => activity["name"])).toEqual([
+      "Hold Breath",
+    ]);
+  });
+
+  it("falls back when a ddb rule needs a scale value the export does not send", async () => {
+    const data = withItem("ranger", {
+      kind: "feature",
+      sourceId: "classfeature:rogue:sneak-attack",
+      name: "Sneak Attack",
+      origin: "class",
+      originIdentifier: "ranger",
+    });
+    data.classes.push({
+      ...data.classes[0]!,
+      sourceId: "class:rogue",
+      name: "Rogue",
+      identifier: "rogue",
+      scaleValues: {},
+    });
+    (data.items.at(-1) as { originIdentifier: string }).originIdentifier = "rogue";
+    const without = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    expect(without.failed.map((failure) => failure.name)).toContain("Sneak Attack");
+    data.classes.at(-1)!.scaleValues = { "sneak-attack": { type: "dice", number: 3, faces: 6 } };
+    const withScale = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    expect(withScale.enriched).toContain("Sneak Attack");
   });
 
   it("keeps the import flags", async () => {

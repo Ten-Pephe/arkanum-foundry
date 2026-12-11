@@ -12,6 +12,7 @@ import { installDdbRuntime, type DdbVendor } from "../src/enrich/runtime.js";
 
 const CACHE = path.resolve("node_modules/.cache/arkanum-test");
 const LEAKS = [
+  /@scale\./,
   /ddb-importer/,
   /ddbifunc/,
   /"ddbMacro"/,
@@ -33,11 +34,45 @@ const kebab = (key: string) => spaced(key).toLowerCase().replace(/ /g, "-");
 const context = (overrides: Partial<EnrichContext> = {}): EnrichContext => ({
   classNames: new Map(),
   species: null,
+  acIsFinal: true,
+  scaleValues: populated ? ({ has: () => true } as unknown as ReadonlySet<string>) : new Set<string>(),
   midiAutomations: false,
   behaviorTypes: new Set(["antimagic", "applyActiveEffect", "difficultTerrain"]),
   ...overrides,
 });
-const parse = (item: Record<string, unknown>) => exportItemSchema.parse(item);
+const FEATURE_EXTRAS = {
+  activation: { type: "bonus", value: 1 },
+  uses: { max: "3", recovery: [{ period: "lr" }] },
+  mechanics: [{ kind: "utility" }],
+};
+const SPELL_EXTRAS = {
+  activation: { type: "action", value: 1 },
+  range: { value: 60, units: "ft" },
+  mechanics: [
+    {
+      kind: "save",
+      abilities: ["con"],
+      dc: { calculation: "spellcasting" },
+      damage: [{ number: 2, denomination: 6, types: ["fire"] }],
+    },
+  ],
+};
+const ITEM_EXTRAS = {
+  activation: { type: "action", value: 1 },
+  uses: { max: "1" },
+  mechanics: [{ kind: "utility" }],
+};
+let populated = false;
+const parse = (item: Record<string, unknown>) => {
+  const extras = !populated
+    ? {}
+    : item["kind"] === "spell"
+      ? SPELL_EXTRAS
+      : item["kind"] === "feature"
+        ? FEATURE_EXTRAS
+        : ITEM_EXTRAS;
+  return exportItemSchema.parse({ ...item, ...extras });
+};
 const constructors = (group: Record<string, unknown>) =>
   Object.entries(group).filter(([key, value]) => typeof value === "function" && !key.startsWith("_"));
 
@@ -112,11 +147,16 @@ function cases(barrels: Record<string, Record<string, any>>): Case[] {
   return list;
 }
 
-function problems(data: unknown): string[] {
+function problems(data: unknown, base: unknown): string[] {
   const found: string[] = [];
   const json = JSON.stringify(data);
   if (JSON.stringify(JSON.parse(json)) !== json || !isPlain(data)) found.push("not JSON-safe");
-  for (const leak of LEAKS) if (leak.test(json)) found.push(`leak ${leak.source}`);
+  const baseJson = JSON.stringify(base);
+  for (const leak of LEAKS) {
+    // With every scale value present, @scale formulas are expected output.
+    if (populated && leak.source === "@scale\\.") continue;
+    if (leak.test(json) && !leak.test(baseJson)) found.push(`leak ${leak.source}`);
+  }
   const activities = Object.values(((data as any).system?.activities ?? {}) as Record<string, any>);
   for (const activity of activities) {
     if (
@@ -156,6 +196,8 @@ describe.skipIf(!process.env["SWEEP"])("sweep of every ddb-importer enricher", (
       flagged: 0,
     };
     const failures: Record<string, string[]> = {};
+    const transferKeys: Record<string, number> = {};
+    populated = process.env["SWEEP"] === "populated";
     const flagged: Record<string, string[]> = {};
     const only = process.env["SWEEP_ONLY"]?.split(",");
     const all = cases(barrels).filter((entry) => !only || only.includes(`${entry.group}/${entry.key}`));
@@ -171,7 +213,14 @@ describe.skipIf(!process.env["SWEEP"])("sweep of every ddb-importer enricher", (
           continue;
         }
         tally["enriched"]!++;
-        const issues = problems(result);
+        const issues = problems(result, data);
+        for (const effect of result.effects as any[]) {
+          if (!effect.transfer) continue;
+          for (const change of effect.system?.changes ?? effect.changes ?? []) {
+            const key = String(change.key).replace(/\.(str|dex|con|int|wis|cha)\b/, ".<ability>");
+            transferKeys[key] = (transferKeys[key] ?? 0) + 1;
+          }
+        }
         if (only) console.log(JSON.stringify(result));
         if (issues.length > 0) {
           tally["flagged"]!++;
@@ -185,8 +234,15 @@ describe.skipIf(!process.env["SWEEP"])("sweep of every ddb-importer enricher", (
         if (bucket === "failed") (failures[message.slice(0, 160)] ??= []).push(label);
       }
     }
-    const report = { total: all.length, tally, failures, flagged };
-    writeFileSync(path.join(CACHE, "sweep.json"), JSON.stringify(report, null, 1));
-    console.log(JSON.stringify({ total: all.length, tally }, null, 1));
+    const report = { populated, total: all.length, tally, failures, flagged, transferKeys };
+    writeFileSync(
+      path.join(CACHE, `sweep${populated ? "-populated" : ""}.json`),
+      JSON.stringify(report, null, 1),
+    );
+    console.log(JSON.stringify({ populated, total: all.length, tally }, null, 1));
+    if (!only) {
+      expect(tally["flagged"]).toBe(0);
+      expect(tally["enriched"]! / all.length).toBeGreaterThan(populated ? 0.97 : 0.85);
+    }
   }, 600_000);
 });

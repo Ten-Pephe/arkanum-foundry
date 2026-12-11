@@ -1,6 +1,7 @@
 import type { CharacterExport } from "../export/schema.js";
 import type { FoundryItemData } from "../mapper/foundry-data.js";
 import type { MappedCharacter } from "../mapper/index.js";
+import { scaleKeys } from "../mapper/actor.js";
 import { enrichContext, enrichItems, type EnrichFailure } from "../enrich/adapter.js";
 import { installDdbRuntime, type DdbVendor } from "../enrich/runtime.js";
 
@@ -66,8 +67,9 @@ export async function enrichMapped(
     return { ...mapped, enrichment: { ...NO_ENRICHMENT, unavailable: true } };
   }
   const context = enrichContext(data, {
-    midiAutomations: moduleActive("midi-qol") && moduleActive("ddb-importer"),
+    midiAutomations: false,
     behaviorTypes: new Set(Object.keys(CONFIG.DND5E.activityBehaviorTypes ?? {})),
+    scaleValues: scaleKeys(data),
   });
   const result = await enrichItems(mapped.items, data, context, loaded);
   const failed: EnrichFailure[] = [...result.failed];

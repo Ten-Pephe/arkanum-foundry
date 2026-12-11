@@ -286,6 +286,27 @@ export type EquipmentItem = z.infer<typeof equipmentItemSchema>;
 export type GearItem = z.infer<typeof gearItemSchema>;
 export type FeatureItem = z.infer<typeof featureItemSchema>;
 
+const scaleValueSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("dice"),
+    number: z.number().int().min(1).nullable().default(null),
+    faces: z.number().int().min(2).max(100),
+  }),
+  z.object({ type: z.literal("number"), value: z.number() }),
+  z.object({ type: z.literal("string"), value: shortText }),
+  z.object({
+    type: z.literal("distance"),
+    value: z.number().min(0),
+    units: z.enum(["ft", "mi", "m", "km"]).default("ft"),
+  }),
+]);
+export type ScaleValue = z.infer<typeof scaleValueSchema>;
+
+const scaleValuesSchema = z
+  .record(identifier, scaleValueSchema)
+  .refine((values) => Object.keys(values).length <= 40, "at most 40 scale values")
+  .default({});
+
 const classSchema = z.object({
   sourceId: z.string().min(1).max(120),
   name: z.string().min(1).max(200),
@@ -293,6 +314,7 @@ const classSchema = z.object({
   level: z.number().int().min(1).max(20),
   hitDie: z.enum(["d6", "d8", "d10", "d12"]),
   hitDiceSpent: z.number().int().min(0).default(0),
+  scaleValues: scaleValuesSchema,
   spellcasting: z
     .object({
       progression: z.enum(["none", "full", "half", "third", "pact", "artificer"]),
@@ -304,6 +326,7 @@ const classSchema = z.object({
       sourceId: z.string().min(1).max(120),
       name: z.string().min(1).max(200),
       identifier,
+      scaleValues: scaleValuesSchema,
       spellcasting: z
         .object({
           progression: z.enum(["none", "full", "half", "third", "pact", "artificer"]),
@@ -320,6 +343,7 @@ const originSchema = z.object({
   sourceId: z.string().min(1).max(120),
   name: z.string().min(1).max(200),
   identifier,
+  scaleValues: scaleValuesSchema,
   description: z.string().max(100_000).default(""),
 });
 
