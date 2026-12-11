@@ -1,0 +1,234 @@
+import type { CharacterExport, ExportItem } from "../export/schema.js";
+import { MODULE_ID, type FoundryItemData } from "../mapper/foundry-data.js";
+import type { DdbVendor } from "./runtime.js";
+
+type Activity = Record<string, any> & { _id: string; type: string };
+
+export interface EnrichContext {
+  classNames: ReadonlyMap<string, { klass: string; subKlass: string | null }>;
+  midiAutomations: boolean;
+}
+
+export interface EnrichFailure {
+  name: string;
+  error: string;
+}
+
+export interface EnrichResult {
+  items: FoundryItemData[];
+  enriched: string[];
+  needsDdbImporter: string[];
+  failed: EnrichFailure[];
+}
+
+const DDB_ONLY_ACTIVITY = /^Unknown Activity Type: ddbmacro\b/;
+
+function titleCase(identifier: string): string {
+  return identifier
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+export function enrichContext(data: CharacterExport, midiAutomations: boolean): EnrichContext {
+  const classNames = new Map<string, { klass: string; subKlass: string | null }>();
+  for (const entry of data.classes) {
+    const klass = titleCase(entry.identifier);
+    classNames.set(entry.identifier, { klass, subKlass: entry.subclass?.name ?? null });
+    if (entry.subclass) classNames.set(entry.subclass.identifier, { klass, subKlass: entry.subclass.name });
+  }
+  return { classNames, midiAutomations };
+}
+
+function enricherClass(item: ExportItem, vendor: DdbVendor): any {
+  switch (item.kind) {
+    case "spell":
+      return vendor.DDBSpellEnricher;
+    case "feature":
+      switch (item.origin) {
+        case "class":
+        case "subclass":
+          return vendor.DDBClassFeatureEnricher;
+        case "species":
+          return vendor.DDBSpeciesTraitEnricher;
+        case "background":
+          return vendor.DDBBackgroundEnricher;
+        case "feat":
+          return vendor.DDBFeatEnricher;
+        case "other":
+          return vendor.DDBGenericEnricher;
+      }
+      return null;
+    default:
+      return vendor.DDBItemEnricher;
+  }
+}
+
+function classOf(item: ExportItem, context: EnrichContext): { klass?: string; subKlass?: string } {
+  if (item.kind !== "feature" || !item.originIdentifier) return {};
+  const names = context.classNames.get(item.originIdentifier);
+  if (!names) return {};
+  return names.subKlass ? { klass: names.klass, subKlass: names.subKlass } : { klass: names.klass };
+}
+
+function createParser(
+  data: FoundryItemData,
+  item: ExportItem,
+  context: EnrichContext,
+  enricher: any,
+  vendor: DdbVendor,
+): any {
+  const parser = Object.create(vendor.DDBActivityFactoryMixin.prototype);
+  return Object.assign(parser, {
+    data,
+    name: item.name,
+    originalName: item.name,
+    is2014: false,
+    is2024: true,
+    legacy: false,
+    isAction: false,
+    forceDefaultActionBuild: true,
+    ddbDefinition: { name: item.name, isHomebrew: false, snippet: "", description: "" },
+    ddbData: null,
+    rawCharacter: null,
+    ddbCharacter: null,
+    useMidiAutomations: context.midiAutomations,
+    enricher,
+    activityGenerator: vendor.DDBBasicActivity,
+    documentType: data.type,
+    type: data.type,
+    activityTypes: [],
+    activities: [],
+    additionalActivities: [],
+    notifier: null,
+    usesOnActivity: false,
+    ignoreActivityGeneration: false,
+    _multiSaveGenerated: false,
+    _checkGenerated: false,
+    _inheritedActivityDescriptions: new Set<string>(),
+    ...classOf(item, context),
+  });
+}
+
+const CARRIED_FIELDS = ["damage", "save", "healing", "attack", "roll"];
+
+function retyped(
+  parser: any,
+  base: Activity | undefined,
+  type: string,
+  options: Record<string, any>,
+): Activity | null {
+  const generated = parser.getActivity({ typeOverride: type, name: base?.name || null }, options);
+  if (!generated) return null;
+  const activity = generated.data as Activity;
+  if (!base) return activity;
+  for (const field of CARRIED_FIELDS) {
+    if (field in activity && field in base && !(field in ((options["data"] as object | undefined) ?? {})))
+      activity[field] = base[field];
+  }
+  activity["sort"] = base["sort"];
+  return activity;
+}
+
+async function applyPrimaryActivities(parser: any, enricher: any): Promise<void> {
+  const system = parser.data.system as { activities?: Record<string, Activity> };
+  const activities = system.activities ?? {};
+  const hint = enricher.activity as Record<string, any> | null;
+  const hintType: string | null = enricher.type ?? hint?.type ?? null;
+
+  if (enricher.stopDefaultActivity || hintType === "none") {
+    system.activities = {};
+    return;
+  }
+
+  const entries = Object.values(activities);
+  const [first, ...rest] = entries;
+  const options = { ...(hint?.options ?? {}) };
+  let primary = first;
+  if ((hintType && first?.type !== hintType) || (!first && hint)) {
+    primary = retyped(parser, first, hintType ?? "utility", options) ?? first;
+  }
+  if (!primary) return;
+
+  const ordered = [primary, ...rest];
+  const updated: Record<string, Activity> = {};
+  for (const [index, activity] of ordered.entries()) {
+    const overridden =
+      index === 0 || hint?.["primaryOnly"] !== true
+        ? ((await enricher.applyActivityOverride(activity)) as Activity)
+        : activity;
+    updated[overridden._id] = overridden;
+  }
+  system.activities = updated;
+}
+
+async function applyEffects(parser: any, enricher: any): Promise<void> {
+  if (enricher.clearAutoEffects) parser._clearAutoEffects();
+  parser.data.effects ??= [];
+  parser.data.effects.push(...(await enricher.createEffects()));
+  enricher.createDefaultEffects();
+  parser._activityEffectLinking();
+  parser._activityBehaviorNaming();
+  parser._activityDisplayDefaults();
+}
+
+export async function enrichItem(
+  data: FoundryItemData,
+  item: ExportItem,
+  context: EnrichContext,
+  vendor: DdbVendor,
+): Promise<FoundryItemData | null> {
+  const Enricher = enricherClass(item, vendor);
+  if (!Enricher) return null;
+  const enricher = new Enricher({ activityGenerator: vendor.DDBBasicActivity });
+  const parser = createParser(structuredClone(data), item, context, enricher, vendor);
+  await enricher.load({ ddbParser: parser });
+  if (!enricher.loadedEnricher) return null;
+
+  await applyPrimaryActivities(parser, enricher);
+  await enricher.addAdditionalActivities(parser);
+  await applyEffects(parser, enricher);
+  await enricher.addDocumentOverride();
+  parser._finaliseActivityDescriptions();
+  await enricher.cleanup();
+
+  const result = parser.data as FoundryItemData;
+  return { ...result, flags: { ...result.flags, [MODULE_ID]: data.flags[MODULE_ID] } };
+}
+
+function sourceIdOf(data: FoundryItemData): string | null {
+  const flags = data.flags[MODULE_ID] as { sourceId?: string } | undefined;
+  return flags?.sourceId ?? null;
+}
+
+export async function enrichItems(
+  items: FoundryItemData[],
+  data: CharacterExport,
+  context: EnrichContext,
+  vendor: DdbVendor,
+): Promise<EnrichResult> {
+  const sources = new Map(data.items.map((item) => [item.sourceId, item]));
+  const enriched: string[] = [];
+  const needsDdbImporter: string[] = [];
+  const failed: EnrichFailure[] = [];
+  const result: FoundryItemData[] = [];
+  for (const item of items) {
+    const sourceId = sourceIdOf(item);
+    const source = sourceId ? sources.get(sourceId) : undefined;
+    if (!source) {
+      result.push(item);
+      continue;
+    }
+    try {
+      const next = await enrichItem(item, source, context, vendor);
+      if (next) enriched.push(source.name);
+      result.push(next ?? item);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (DDB_ONLY_ACTIVITY.test(message)) needsDdbImporter.push(source.name);
+      else failed.push({ name: source.name, error: message });
+      result.push(item);
+    }
+  }
+  return { items: result, enriched, needsDdbImporter, failed };
+}

@@ -1,0 +1,128 @@
+import "./_setup/ddb-mocks.js";
+import "./_setup/dnd5e-activities";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import * as esbuild from "esbuild";
+import { ddbEsbuildPlugin } from "../build/ddb-resolve.mjs";
+import { parseCharacterExport, type CharacterExport } from "../src/export/schema.js";
+import { mapExport } from "../src/mapper/index.js";
+import { enrichContext, enrichItems } from "../src/enrich/adapter.js";
+import { installDdbRuntime, type DdbVendor } from "../src/enrich/runtime.js";
+
+let vendor: DdbVendor;
+
+beforeAll(async () => {
+  const outfile = path.resolve("node_modules/.cache/arkanum-test/ddb-vendor.mjs");
+  await esbuild.build({
+    entryPoints: ["src/enrich/vendor.js"],
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    outfile,
+    logLevel: "error",
+    plugins: [ddbEsbuildPlugin],
+  });
+  vendor = await import(pathToFileURL(outfile).href);
+}, 120_000);
+
+beforeEach(() => {
+  const config = (globalThis as any).CONFIG;
+  delete config.DDBI;
+  installDdbRuntime(vendor, config, (moduleId, key) => (globalThis as any).game.settings.get(moduleId, key));
+});
+
+function fixture(name: string): CharacterExport {
+  const parsed = parseCharacterExport(
+    JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")),
+  );
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+  return parsed.value;
+}
+
+async function enrich(name: string, midiAutomations = false) {
+  const data = fixture(name);
+  const mapped = mapExport(data, null);
+  return enrichItems(mapped.items, data, enrichContext(data, midiAutomations), vendor);
+}
+
+function named(result: Awaited<ReturnType<typeof enrich>>, name: string) {
+  const found = result.items.find((item) => item.name === name);
+  if (!found) throw new Error(`no item ${name}`);
+  return found;
+}
+
+function activities(item: { system: Record<string, unknown> }) {
+  return Object.values(item.system["activities"] as Record<string, Record<string, any>>);
+}
+
+describe("ddb-importer enrichment", () => {
+  it("adds Hunter's Mark bonus damage, move activity and marked effect", async () => {
+    const result = await enrich("ranger");
+    expect(result.failed).toEqual([]);
+    const spell = named(result, "Hunter's Mark");
+    const byName = Object.fromEntries(activities(spell).map((activity) => [activity["name"], activity]));
+    expect(Object.keys(byName)).toEqual(
+      expect.arrayContaining(["Cast", "Bonus Damage", "Move Hunter's Mark"]),
+    );
+    expect(byName["Bonus Damage"]!["type"]).toBe("damage");
+    expect(byName["Bonus Damage"]!["damage"].parts[0]).toMatchObject({
+      number: 1,
+      denomination: 6,
+      types: ["force"],
+    });
+    expect(spell.effects.map((effect) => effect["name"])).toContain("Hunter's Mark: Marked");
+    expect(byName["Cast"]!["effects"].length).toBeGreaterThan(0);
+    if (process.env["DUMP"]) console.log(JSON.stringify(spell, null, 1));
+  });
+
+  it("keeps an item without ddb rules as it was mapped", async () => {
+    const data = fixture("ranger");
+    const mapped = mapExport(data, null);
+    const result = await enrichItems(mapped.items, data, enrichContext(data, false), vendor);
+    const before = mapped.items.find((item) => item.name === "Arkanum Homebrew Trick");
+    expect(named(result, "Arkanum Homebrew Trick")).toEqual(before);
+    expect(result.enriched).not.toContain("Arkanum Homebrew Trick");
+  });
+
+  it("routes class features through the class enricher", async () => {
+    const result = await enrich("fighter");
+    expect(result.failed).toEqual([]);
+    const secondWind = named(result, "Second Wind");
+    const [heal] = activities(secondWind);
+    expect(heal!["type"]).toBe("heal");
+    expect(heal!["healing"]).toMatchObject({ number: 1, denomination: 10, bonus: "@classes.fighter.levels" });
+    expect(result.enriched).toContain("Second Wind");
+  });
+
+  it("gives Shield its armour class effect", async () => {
+    const result = await enrich("wizard");
+    expect(result.failed).toEqual([]);
+    const shield = named(result, "Shield");
+    const changes = shield.effects.flatMap(
+      (effect) => (effect["system"] as any)?.changes ?? effect["changes"] ?? [],
+    );
+    expect(changes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "system.attributes.ac.bonus" })]),
+    );
+  });
+
+  it("keeps items whose ddb rules need ddb-importer itself as mapped", async () => {
+    const data = fixture("wizard");
+    const mapped = mapExport(data, null);
+    const result = await enrichItems(mapped.items, data, enrichContext(data, false), vendor);
+    expect(result.needsDdbImporter).toEqual(["Arcane Recovery"]);
+    expect(named(result, "Arcane Recovery")).toEqual(
+      mapped.items.find((item) => item.name === "Arcane Recovery"),
+    );
+  });
+
+  it("keeps the import flags", async () => {
+    const result = await enrich("ranger");
+    expect(named(result, "Hunter's Mark").flags["arkanum-importer"]).toMatchObject({
+      characterId: "chr_ranger01",
+      sourceId: "spell:hunters-mark",
+    });
+  });
+});

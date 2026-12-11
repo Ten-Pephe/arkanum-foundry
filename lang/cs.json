@@ -8,6 +8,10 @@
       "Token": {
         "Name": "API token Arkanum",
         "Hint": "Token vytvoříte v Arkanum v části Účet → API tokeny. Vidíte ho jen vy."
+      },
+      "DdbRules": {
+        "Name": "Použít pravidla z ddb-importeru",
+        "Hint": "Přidá aktivity a efekty, které má DDB Importer pro kouzla a schopnosti, aby je Midi-QOL, DAE a Automated Animations uměly automatizovat. Vypněte, pokud chcete importovat jen to, co posílá Arkanum."
       }
     },
     "Compatibility": {

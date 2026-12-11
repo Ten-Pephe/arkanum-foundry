@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "source": { "app": "arkanum", "characterId": "chr_ranger01", "updatedAt": "2026-12-11T10:00:00.000Z" },
+  "rules": "2024",
+  "character": {
+    "name": "Wren Ashvale",
+    "abilities": {
+      "str": { "score": 12, "saveProficient": true },
+      "dex": { "score": 17, "saveProficient": true },
+      "con": { "score": 14, "saveProficient": false },
+      "int": { "score": 10, "saveProficient": false },
+      "wis": { "score": 15, "saveProficient": false },
+      "cha": { "score": 8, "saveProficient": false }
+    },
+    "hp": { "max": 28 },
+    "ac": { "calc": "default" },
+    "movement": { "walk": 30 }
+  },
+  "classes": [
+    {
+      "sourceId": "class:ranger",
+      "name": "Ranger",
+      "identifier": "ranger",
+      "level": 3,
+      "hitDie": "d10",
+      "spellcasting": { "progression": "half", "ability": "wis" }
+    }
+  ],
+  "species": null,
+  "background": null,
+  "items": [
+    {
+      "kind": "spell",
+      "sourceId": "spell:hunters-mark",
+      "name": "Hunter's Mark",
+      "level": 1,
+      "school": "div",
+      "components": { "vocal": true, "somatic": false, "material": false },
+      "sourceClass": "ranger",
+      "activation": { "type": "bonus", "value": 1 },
+      "range": { "value": 90, "units": "ft" },
+      "target": { "affects": { "type": "creature", "count": 1 } },
+      "duration": { "value": 1, "units": "hour", "concentration": true },
+      "mechanics": [{ "kind": "utility", "name": "" }]
+    },
+    {
+      "kind": "feature",
+      "sourceId": "feature:ranger:unknown",
+      "name": "Arkanum Homebrew Trick",
+      "origin": "class",
+      "originIdentifier": "ranger",
+      "level": 1
+    }
+  ]
+}

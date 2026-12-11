@@ -8,6 +8,10 @@
       "Token": {
         "Name": "Arkanum API token",
         "Hint": "Create a token in Arkanum under Account → API tokens. Only you can see it."
+      },
+      "DdbRules": {
+        "Name": "Use ddb-importer rules",
+        "Hint": "Add the activities and effects DDB Importer has for spells and features, so Midi-QOL, DAE and Automated Animations can automate them. Turn off to import only what Arkanum sends."
       }
     },
     "Compatibility": {

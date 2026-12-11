@@ -4,7 +4,8 @@ import { parseCharacterExport, type CharacterExport } from "../export/schema.js"
 import { mapExport, planUpdate, type ExistingItem } from "../mapper/index.js";
 import { MODULE_ID } from "../mapper/foundry-data.js";
 import { uploadPortrait } from "./portrait.js";
-import { readConnection } from "./settings.js";
+import { enrichMapped } from "./enrichment.js";
+import { readConnection, useDdbRules } from "./settings.js";
 
 export type ImportOutcome =
   | { ok: true; actor: any; withoutRules: string[]; created: boolean }
@@ -78,7 +79,8 @@ export async function importFile(text: string, target: any = null): Promise<Impo
 
 async function importExport(data: CharacterExport, target: any): Promise<ImportOutcome> {
   const portrait = await uploadPortrait(data.source.characterId, data.character.portrait);
-  const mapped = mapExport(data, portrait);
+  const base = mapExport(data, portrait);
+  const mapped = useDdbRules() ? await enrichMapped(base, data) : base;
   const existing = target ?? findImportedActor(data.source.characterId);
 
   try {
