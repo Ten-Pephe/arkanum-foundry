@@ -302,7 +302,7 @@ function baseSave(data: FoundryItemData): Activity["save"] | null {
   );
 }
 
-function fillEmptySaves(result: FoundryItemData, base: FoundryItemData, defaultAbility: string): void {
+export function fillEmptySaves(result: FoundryItemData, base: FoundryItemData, defaultAbility: string): void {
   const save = baseSave(base);
   for (const activity of Object.values((result.system["activities"] ?? {}) as Record<string, Activity>)) {
     const dc = activity["save"]?.dc;

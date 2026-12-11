@@ -8,7 +8,7 @@ import { ddbEsbuildPlugin } from "../build/ddb-resolve.mjs";
 import { exportItemSchema, parseCharacterExport, type CharacterExport } from "../src/export/schema.js";
 import { mapExport } from "../src/mapper/index.js";
 import { scaleKeys } from "../src/mapper/actor.js";
-import { enrichContext, enrichItems } from "../src/enrich/adapter.js";
+import { enrichContext, enrichItems, fillEmptySaves } from "../src/enrich/adapter.js";
 import { installDdbRuntime, type DdbVendor } from "../src/enrich/runtime.js";
 
 let vendor: DdbVendor;
@@ -269,5 +269,41 @@ describe("ddb-importer enrichment", () => {
       characterId: "chr_ranger01",
       sourceId: "spell:hunters-mark",
     });
+  });
+});
+
+describe("save DC fallback", () => {
+  const item = (type: string, ability: string[], dc = { calculation: "", formula: "" }) =>
+    ({
+      name: "Test",
+      type,
+      system: { activities: { a: { type: "save", name: "Save", save: { ability, dc } } } },
+    }) as unknown as Parameters<typeof fillEmptySaves>[0];
+  const saveOf = (data: ReturnType<typeof item>) => (data.system["activities"] as any).a.save;
+
+  it("takes Arkanum's save when the export has one", () => {
+    const result = item("feat", ["dex"]);
+    fillEmptySaves(result, item("feat", ["con"], { calculation: "", formula: "14" }), "str");
+    expect(saveOf(result)).toEqual({ ability: ["con"], dc: { calculation: "", formula: "14" } });
+  });
+
+  it("gives a spell that names its own ability the spellcasting DC", () => {
+    const result = item("spell", ["wis"]);
+    fillEmptySaves(result, item("spell", []), "str");
+    expect(saveOf(result).dc).toEqual({ calculation: "spellcasting", formula: "" });
+  });
+
+  it("falls back when a spell's ability is only dnd5e's default", () => {
+    expect(() => fillEmptySaves(item("spell", ["str"]), item("spell", []), "str")).toThrow(/save DC/);
+  });
+
+  it("falls back for a non-spell with no save in the export", () => {
+    expect(() => fillEmptySaves(item("feat", ["wis"]), item("feat", []), "str")).toThrow(/save DC/);
+  });
+
+  it("leaves a save that already has a DC alone", () => {
+    const result = item("feat", ["wis"], { calculation: "spellcasting", formula: "" });
+    fillEmptySaves(result, item("feat", []), "str");
+    expect(saveOf(result).dc.calculation).toBe("spellcasting");
   });
 });

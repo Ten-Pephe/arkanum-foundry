@@ -5,11 +5,11 @@ A Foundry VTT module that imports characters from [Arkanum](https://github.com/T
 - Foundry VTT v14, dnd5e 6.0.3 – 6.1.x, 2024 rules.
 - Spells, weapons and features arrive with dnd5e activities, so Automated Animations, JB2A, Sequencer and
   Midi-QOL work on them. Item names stay in English so those modules match them.
-- Spells and features that DDB Importer has rules for (Hunter's Mark, Shield, Second Wind and about 3,300 more) get
-  its extra activities and effects. The world setting **Use ddb-importer rules** turns this off. Arkanum's numbers
-  (damage, saves, uses) win over the rule's. A rule is skipped, and the import notes say so, when it needs something
-  the export does not carry: a class scale value, a save DC, or DDB Importer's own activity types. Midi-QOL macros
-  are not added.
+- Spells and features that DDB Importer has rules for (Hunter's Mark, Shield, Second Wind and about 2,980 more) get
+  its extra activities and effects; about 3,300 once Arkanum sends class scale values. The world setting **Use
+  ddb-importer rules** turns this off. Arkanum's numbers (damage, saves, uses) win over the rule's. A rule is skipped,
+  and the import notes say so, when it needs something the export does not carry: a class scale value, a save DC, or
+  DDB Importer's own activity types. Midi-QOL macros are not added.
 - Re-importing updates the actor and keeps current hit points, spent slots, spent uses, the token and items you
   added in Foundry.
 
