@@ -6,7 +6,9 @@ type Activity = Record<string, any> & { _id: string; type: string };
 
 export interface EnrichContext {
   classNames: ReadonlyMap<string, { klass: string; subKlass: string | null }>;
+  species: string | null;
   midiAutomations: boolean;
+  behaviorTypes: ReadonlySet<string> | null;
 }
 
 export interface EnrichFailure {
@@ -21,7 +23,7 @@ export interface EnrichResult {
   failed: EnrichFailure[];
 }
 
-const DDB_ONLY_ACTIVITY = /^Unknown Activity Type: ddbmacro\b/;
+const DDB_ONLY_ACTIVITY = /^Unknown Activity Type: /;
 
 function titleCase(identifier: string): string {
   return identifier
@@ -30,14 +32,17 @@ function titleCase(identifier: string): string {
     .join(" ");
 }
 
-export function enrichContext(data: CharacterExport, midiAutomations: boolean): EnrichContext {
+export function enrichContext(
+  data: CharacterExport,
+  options: { midiAutomations: boolean; behaviorTypes: ReadonlySet<string> | null },
+): EnrichContext {
   const classNames = new Map<string, { klass: string; subKlass: string | null }>();
   for (const entry of data.classes) {
     const klass = titleCase(entry.identifier);
     classNames.set(entry.identifier, { klass, subKlass: entry.subclass?.name ?? null });
     if (entry.subclass) classNames.set(entry.subclass.identifier, { klass, subKlass: entry.subclass.name });
   }
-  return { classNames, midiAutomations };
+  return { classNames, species: data.species?.name ?? null, ...options };
 }
 
 function enricherClass(item: ExportItem, vendor: DdbVendor): any {
@@ -106,6 +111,9 @@ function createParser(
     _multiSaveGenerated: false,
     _checkGenerated: false,
     _inheritedActivityDescriptions: new Set<string>(),
+    species: context.species
+      ? { fullRaceName: context.species, baseRaceName: context.species, groupName: context.species }
+      : null,
     ...classOf(item, context),
   });
 }
@@ -130,7 +138,24 @@ function retyped(
   return activity;
 }
 
-async function applyPrimaryActivities(parser: any, enricher: any): Promise<void> {
+const filled = (value: unknown): boolean =>
+  Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== "";
+
+function keepArkanumNumbers(activity: Activity, base: Activity | undefined): void {
+  if (!base || base.type !== activity.type) return;
+  if (filled(base["damage"]?.parts) && activity["damage"])
+    activity["damage"].parts = structuredClone(base["damage"].parts);
+  if ((filled(base["healing"]?.number) || filled(base["healing"]?.bonus)) && "healing" in activity) {
+    activity["healing"] = structuredClone(base["healing"]);
+  }
+  if (filled(base["save"]?.ability) && activity["save"]) activity["save"] = structuredClone(base["save"]);
+  if (base["attack"] && activity["attack"]) {
+    activity["attack"].ability = base["attack"].ability;
+    activity["attack"].bonus = base["attack"].bonus;
+  }
+}
+
+async function applyPrimaryActivities(parser: any, enricher: any): Promise<Activity[]> {
   const system = parser.data.system as { activities?: Record<string, Activity> };
   const activities = system.activities ?? {};
   const hint = enricher.activity as Record<string, any> | null;
@@ -138,28 +163,44 @@ async function applyPrimaryActivities(parser: any, enricher: any): Promise<void>
 
   if (enricher.stopDefaultActivity || hintType === "none") {
     system.activities = {};
-    return;
+    return Object.values(activities);
   }
 
   const entries = Object.values(activities);
   const [first, ...rest] = entries;
   const options = { ...(hint?.options ?? {}) };
   let primary = first;
-  if ((hintType && first?.type !== hintType) || (!first && hint)) {
+  const needsPrimary = !first && (hint !== null || hintType !== null || parser.data.type === "spell");
+  if ((hintType && first && first.type !== hintType) || needsPrimary) {
     primary = retyped(parser, first, hintType ?? "utility", options) ?? first;
   }
-  if (!primary) return;
+  if (!primary) return [];
 
-  const ordered = [primary, ...rest];
+  const dropRest = (enricher.additionalActivities ?? []).length > 0 && !enricher.keepParsedActivities;
+  const ordered = dropRest ? [primary] : [primary, ...rest];
+  const snapshots = new Map(ordered.map((activity) => [activity, structuredClone(activity)]));
+  const firstSnapshot = first ? structuredClone(first) : undefined;
   const updated: Record<string, Activity> = {};
   for (const [index, activity] of ordered.entries()) {
     const overridden =
       index === 0 || hint?.["primaryOnly"] !== true
         ? ((await enricher.applyActivityOverride(activity)) as Activity)
         : activity;
+    keepArkanumNumbers(overridden, index === 0 ? firstSnapshot : snapshots.get(activity));
     updated[overridden._id] = overridden;
   }
   system.activities = updated;
+  return dropRest ? rest : [];
+}
+
+function carryNumbersToAdded(parser: any, before: ReadonlySet<string>, dropped: Activity[]): void {
+  const added = Object.values((parser.data.system.activities ?? {}) as Record<string, Activity>).filter(
+    (activity) => !before.has(activity._id),
+  );
+  for (const base of dropped) {
+    const sameType = added.filter((activity) => activity.type === base.type);
+    if (sameType.length === 1) keepArkanumNumbers(sameType[0]!, base);
+  }
 }
 
 async function applyEffects(parser: any, enricher: any): Promise<void> {
@@ -170,6 +211,49 @@ async function applyEffects(parser: any, enricher: any): Promise<void> {
   parser._activityEffectLinking();
   parser._activityBehaviorNaming();
   parser._activityDisplayDefaults();
+}
+
+function baseSave(data: FoundryItemData): Activity["save"] | null {
+  const activities = Object.values((data.system["activities"] ?? {}) as Record<string, Activity>);
+  return (
+    activities.find((activity) => activity.type === "save" && filled(activity["save"]?.ability))?.["save"] ??
+    null
+  );
+}
+
+function fillEmptySaves(result: FoundryItemData, base: FoundryItemData): void {
+  const save = baseSave(base);
+  for (const activity of Object.values((result.system["activities"] ?? {}) as Record<string, Activity>)) {
+    const dc = activity["save"]?.dc;
+    if (activity.type !== "save" || !dc || filled(dc.calculation) || filled(dc.formula)) continue;
+    if (save) activity["save"] = { ...activity["save"], ability: [...save.ability], dc: { ...save.dc } };
+    else if (result.type === "spell") activity["save"].dc = { calculation: "spellcasting", formula: "" };
+    else
+      throw new Error(
+        `ddb rule needs a save DC that the export does not have (${activity["name"] || "save"})`,
+      );
+  }
+}
+
+function dropUnknownBehaviors(result: FoundryItemData, known: ReadonlySet<string> | null): void {
+  if (!known) return;
+  for (const activity of Object.values((result.system["activities"] ?? {}) as Record<string, Activity>)) {
+    if (Array.isArray(activity["behaviors"])) {
+      activity["behaviors"] = activity["behaviors"].filter((behavior: { type?: string }) =>
+        known.has(behavior.type ?? ""),
+      );
+    }
+  }
+}
+
+function isPlainData(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (["string", "boolean"].includes(typeof value)) return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isPlainData);
+  if (typeof value !== "object") return false;
+  const proto = Object.getPrototypeOf(value);
+  return (proto === Object.prototype || proto === null) && Object.values(value as object).every(isPlainData);
 }
 
 export async function enrichItem(
@@ -185,14 +269,19 @@ export async function enrichItem(
   await enricher.load({ ddbParser: parser });
   if (!enricher.loadedEnricher) return null;
 
-  await applyPrimaryActivities(parser, enricher);
+  const dropped = await applyPrimaryActivities(parser, enricher);
+  const before = new Set(Object.keys(parser.data.system.activities ?? {}));
   await enricher.addAdditionalActivities(parser);
+  carryNumbersToAdded(parser, before, dropped);
   await applyEffects(parser, enricher);
   await enricher.addDocumentOverride();
   parser._finaliseActivityDescriptions();
   await enricher.cleanup();
 
   const result = parser.data as FoundryItemData;
+  fillEmptySaves(result, data);
+  dropUnknownBehaviors(result, context.behaviorTypes);
+  if (!isPlainData(result)) throw new Error("enriched item is not plain data");
   return { ...result, flags: { ...result.flags, [MODULE_ID]: data.flags[MODULE_ID] } };
 }
 

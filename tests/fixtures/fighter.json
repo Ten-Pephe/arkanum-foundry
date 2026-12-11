@@ -1,31 +1,75 @@
 {
   "schemaVersion": 1,
-  "source": { "app": "arkanum", "characterId": "chr_fighter01", "updatedAt": "2026-12-11T10:00:00.000Z" },
+  "source": {
+    "app": "arkanum",
+    "characterId": "chr_fighter01",
+    "updatedAt": "2026-12-11T10:00:00.000Z"
+  },
   "rules": "2024",
   "character": {
     "name": "Bruna Steelhand",
     "abilities": {
-      "str": { "score": 17, "saveProficient": true },
-      "dex": { "score": 12, "saveProficient": false },
-      "con": { "score": 16, "saveProficient": true },
-      "int": { "score": 10, "saveProficient": false },
-      "wis": { "score": 12, "saveProficient": false },
-      "cha": { "score": 8, "saveProficient": false }
+      "str": {
+        "score": 17,
+        "saveProficient": true
+      },
+      "dex": {
+        "score": 12,
+        "saveProficient": false
+      },
+      "con": {
+        "score": 16,
+        "saveProficient": true
+      },
+      "int": {
+        "score": 10,
+        "saveProficient": false
+      },
+      "wis": {
+        "score": 12,
+        "saveProficient": false
+      },
+      "cha": {
+        "score": 8,
+        "saveProficient": false
+      }
     },
-    "skills": { "ath": 1, "itm": 1, "prc": 1 },
-    "hp": { "max": 44 },
-    "ac": { "calc": "default" },
-    "movement": { "walk": 30 },
+    "skills": {
+      "ath": 1,
+      "itm": 1,
+      "prc": 1
+    },
+    "hp": {
+      "max": 44
+    },
+    "ac": {
+      "calc": "default"
+    },
+    "movement": {
+      "walk": 30
+    },
     "languages": ["common", "dwarvish"],
     "weaponProficiencies": ["sim", "mar"],
     "weaponMasteries": ["longsword", "greataxe", "handaxe"],
     "armorProficiencies": ["lgt", "med", "hvy", "shl"],
-    "tools": { "smith": 1 }
+    "tools": {
+      "smith": 1
+    }
   },
   "classes": [
-    { "sourceId": "class:fighter", "name": "Fighter", "identifier": "fighter", "level": 4, "hitDie": "d10" }
+    {
+      "sourceId": "class:fighter",
+      "name": "Fighter",
+      "identifier": "fighter",
+      "level": 4,
+      "hitDie": "d10"
+    }
   ],
-  "species": { "sourceId": "species:dwarf", "name": "Dwarf", "identifier": "dwarf" },
+  "species": {
+    "sourceId": "species:dwarf",
+    "name": "Dwarf",
+    "identifier": "dwarf"
+  },
   "background": null,
   "items": [
     {
@@ -34,8 +78,16 @@
       "name": "Longsword",
       "weaponType": "martialM",
       "baseItem": "longsword",
-      "damage": { "number": 1, "denomination": 8, "types": ["slashing"] },
-      "versatile": { "number": 1, "denomination": 10, "types": ["slashing"] },
+      "damage": {
+        "number": 1,
+        "denomination": 8,
+        "types": ["slashing"]
+      },
+      "versatile": {
+        "number": 1,
+        "denomination": 10,
+        "types": ["slashing"]
+      },
       "properties": ["ver"],
       "mastery": "sap",
       "equipped": true,
@@ -47,7 +99,12 @@
       "name": "Chain Mail",
       "equipmentType": "heavy",
       "baseItem": "chain",
-      "armor": { "value": 16, "dexCap": 0, "strength": 13, "stealthDisadvantage": true },
+      "armor": {
+        "value": 16,
+        "dexCap": 0,
+        "strength": 13,
+        "stealthDisadvantage": true
+      },
       "equipped": true,
       "weight": 55
     },
@@ -57,7 +114,9 @@
       "name": "Shield",
       "equipmentType": "shield",
       "baseItem": "shield",
-      "armor": { "value": 2 },
+      "armor": {
+        "value": 2
+      },
       "equipped": true,
       "weight": 6
     },
@@ -68,11 +127,25 @@
       "origin": "class",
       "originIdentifier": "fighter",
       "level": 1,
-      "activation": { "type": "bonus", "value": 1 },
-      "range": { "units": "self" },
+      "activation": {
+        "type": "bonus",
+        "value": 1
+      },
+      "range": {
+        "units": "self"
+      },
       "uses": {
         "max": "3",
-        "recovery": [{ "period": "lr" }, { "period": "sr", "type": "formula", "formula": "1" }]
+        "recovery": [
+          {
+            "period": "lr"
+          },
+          {
+            "period": "sr",
+            "type": "formula",
+            "formula": "1"
+          }
+        ]
       },
       "mechanics": [
         {
@@ -93,6 +166,52 @@
       "origin": "feat",
       "featCategory": "general",
       "level": 4
+    },
+    {
+      "kind": "feature",
+      "sourceId": "species:dwarf:stonecunning",
+      "name": "Stonecunning",
+      "origin": "species",
+      "originIdentifier": "dwarf",
+      "level": 1,
+      "activation": {
+        "type": "bonus",
+        "value": 1
+      },
+      "uses": {
+        "max": "@prof",
+        "recovery": [
+          {
+            "period": "lr"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "consumable",
+      "sourceId": "item:potion-of-healing",
+      "name": "Potion of Healing",
+      "subtype": "potion",
+      "quantity": 2,
+      "weight": 0.5,
+      "activation": {
+        "type": "bonus",
+        "value": 1
+      },
+      "uses": {
+        "max": "1"
+      },
+      "mechanics": [
+        {
+          "kind": "heal",
+          "healing": {
+            "number": 2,
+            "denomination": 4,
+            "bonus": "2",
+            "types": ["healing"]
+          }
+        }
+      ]
     }
   ]
 }

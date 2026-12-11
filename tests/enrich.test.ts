@@ -11,6 +11,7 @@ import { enrichContext, enrichItems } from "../src/enrich/adapter.js";
 import { installDdbRuntime, type DdbVendor } from "../src/enrich/runtime.js";
 
 let vendor: DdbVendor;
+const BEHAVIORS = new Set(["antimagic", "applyActiveEffect", "difficultTerrain"]);
 
 beforeAll(async () => {
   const outfile = path.resolve("node_modules/.cache/arkanum-test/ddb-vendor.mjs");
@@ -44,7 +45,16 @@ function fixture(name: string): CharacterExport {
 async function enrich(name: string, midiAutomations = false) {
   const data = fixture(name);
   const mapped = mapExport(data, null);
-  return enrichItems(mapped.items, data, enrichContext(data, midiAutomations), vendor);
+  return enrichItems(
+    mapped.items,
+    data,
+    enrichContext(data, { midiAutomations, behaviorTypes: BEHAVIORS }),
+    vendor,
+  );
+}
+
+function context(data: CharacterExport) {
+  return enrichContext(data, { midiAutomations: false, behaviorTypes: BEHAVIORS });
 }
 
 function named(result: Awaited<ReturnType<typeof enrich>>, name: string) {
@@ -80,7 +90,12 @@ describe("ddb-importer enrichment", () => {
   it("keeps an item without ddb rules as it was mapped", async () => {
     const data = fixture("ranger");
     const mapped = mapExport(data, null);
-    const result = await enrichItems(mapped.items, data, enrichContext(data, false), vendor);
+    const result = await enrichItems(
+      mapped.items,
+      data,
+      enrichContext(data, { midiAutomations: false, behaviorTypes: BEHAVIORS }),
+      vendor,
+    );
     const before = mapped.items.find((item) => item.name === "Arkanum Homebrew Trick");
     expect(named(result, "Arkanum Homebrew Trick")).toEqual(before);
     expect(result.enriched).not.toContain("Arkanum Homebrew Trick");
@@ -94,6 +109,9 @@ describe("ddb-importer enrichment", () => {
     expect(heal!["type"]).toBe("heal");
     expect(heal!["healing"]).toMatchObject({ number: 1, denomination: 10, bonus: "@classes.fighter.levels" });
     expect(result.enriched).toContain("Second Wind");
+    expect(result.enriched).toEqual(
+      expect.arrayContaining(["Great Weapon Master", "Stonecunning", "Potion of Healing"]),
+    );
   });
 
   it("gives Shield its armour class effect", async () => {
@@ -111,11 +129,62 @@ describe("ddb-importer enrichment", () => {
   it("keeps items whose ddb rules need ddb-importer itself as mapped", async () => {
     const data = fixture("wizard");
     const mapped = mapExport(data, null);
-    const result = await enrichItems(mapped.items, data, enrichContext(data, false), vendor);
+    const result = await enrichItems(
+      mapped.items,
+      data,
+      enrichContext(data, { midiAutomations: false, behaviorTypes: BEHAVIORS }),
+      vendor,
+    );
     expect(result.needsDdbImporter).toEqual(["Arcane Recovery"]);
     expect(named(result, "Arcane Recovery")).toEqual(
       mapped.items.find((item) => item.name === "Arcane Recovery"),
     );
+  });
+
+  it("keeps Arkanum's numbers over ddb's on the primary activity", async () => {
+    const data = fixture("fighter");
+    const secondWind = data.items.find((item) => item.name === "Second Wind")!;
+    const heal = secondWind.mechanics[0]!;
+    if (heal.kind !== "heal") throw new Error("fixture changed");
+    heal.healing.denomination = 12;
+    const result = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    const [activity] = activities(named(result, "Second Wind"));
+    expect(activity!["healing"]).toMatchObject({ number: 1, denomination: 12 });
+  });
+
+  it("carries Arkanum's numbers onto the one ddb activity of the same type", async () => {
+    const data = fixture("ranger");
+    const mark = data.items.find((item) => item.name === "Hunter's Mark")!;
+    mark.mechanics.push({
+      kind: "damage",
+      name: "Foe Slayer",
+      damage: [{ number: 1, denomination: 10, bonus: "", types: ["force"] }],
+    } as (typeof mark.mechanics)[number]);
+    const result = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    const damage = activities(named(result, "Hunter's Mark")).filter(
+      (activity) => activity["type"] === "damage",
+    );
+    expect(damage).toHaveLength(1);
+    expect(damage[0]!["name"]).toBe("Bonus Damage");
+    expect(damage[0]!["damage"].parts[0]).toMatchObject({ number: 1, denomination: 10, types: ["force"] });
+  });
+
+  it("drops region behaviours whose type the world does not register", async () => {
+    const data = fixture("ranger");
+    data.items.push({
+      ...data.items[0]!,
+      sourceId: "spell:acid-rain",
+      name: "Acid Rain",
+    } as (typeof data.items)[number]);
+    const result = await enrichItems(mapExport(data, null).items, data, context(data), vendor);
+    const behaviors = activities(named(result, "Acid Rain")).flatMap(
+      (activity) => activity["behaviors"] ?? [],
+    );
+    expect(
+      behaviors
+        .map((behavior: { type: string }) => behavior.type)
+        .every((type: string) => BEHAVIORS.has(type)),
+    ).toBe(true);
   });
 
   it("keeps the import flags", async () => {

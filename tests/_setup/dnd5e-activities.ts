@@ -83,3 +83,8 @@ function activityClass(type: string) {
 (globalThis as any).CONFIG.DND5E.activityTypes = Object.fromEntries(
   Object.keys(TYPE_FIELDS).map((type) => [type, { documentClass: activityClass(type) }]),
 );
+
+(globalThis as any).CONFIG.DND5E.abilities = Object.fromEntries(
+  ["str", "dex", "con", "int", "wis", "cha"].map((key) => [key, { label: key, abbreviation: key }]),
+);
+(globalThis as any).CONFIG.Dice = { D20Roll: { ADV_MODE: { NORMAL: 0, ADVANTAGE: 1, DISADVANTAGE: -1 } } };

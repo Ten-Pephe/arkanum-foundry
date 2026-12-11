@@ -19,8 +19,12 @@
       "System": "Arkanum Importer needs the dnd5e game system.",
       "SystemVersion": "Arkanum Importer needs dnd5e 6.0.3 or newer."
     },
-    "Directory": { "Button": "Arkanum" },
-    "Sheet": { "Update": "Update from Arkanum" },
+    "Directory": {
+      "Button": "Arkanum"
+    },
+    "Sheet": {
+      "Update": "Update from Arkanum"
+    },
     "Picker": {
       "Title": "Arkanum characters",
       "Refresh": "Refresh",
@@ -39,8 +43,11 @@
       "Updated": "{name} was updated from Arkanum."
     },
     "Report": {
-      "Title": "{name}: imported without activities",
-      "Intro": "These items were imported with their description only. Add their activities by hand if they need rolls."
+      "Title": "{name}: import notes",
+      "Intro": "These items were imported with their description only. Add their activities by hand if they need rolls.",
+      "NeedsDdbImporter": "DDB Importer has automation for these, but it only works with DDB Importer installed and enabled. They were imported as Arkanum sent them.",
+      "RulesFailed": "DDB Importer's rules could not be applied to these. They were imported as Arkanum sent them.",
+      "RulesUnavailable": "DDB Importer's rules could not be loaded, so items were imported as Arkanum sent them. The browser console has details."
     },
     "Error": {
       "NotConfigured": "Enter your Arkanum address and API token in the module settings.",

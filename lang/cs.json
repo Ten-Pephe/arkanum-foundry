@@ -19,8 +19,12 @@
       "System": "Arkanum Importer potřebuje herní systém dnd5e.",
       "SystemVersion": "Arkanum Importer potřebuje dnd5e 6.0.3 nebo novější."
     },
-    "Directory": { "Button": "Arkanum" },
-    "Sheet": { "Update": "Aktualizovat z Arkanum" },
+    "Directory": {
+      "Button": "Arkanum"
+    },
+    "Sheet": {
+      "Update": "Aktualizovat z Arkanum"
+    },
     "Picker": {
       "Title": "Postavy z Arkanum",
       "Refresh": "Obnovit",
@@ -39,8 +43,11 @@
       "Updated": "{name} byla aktualizována z Arkanum."
     },
     "Report": {
-      "Title": "{name}: importováno bez aktivit",
-      "Intro": "Tyto předměty mají jen popis. Pokud mají házet kostkami, doplňte jim aktivity ručně."
+      "Title": "{name}: poznámky k importu",
+      "Intro": "Tyto předměty mají jen popis. Pokud mají házet kostkami, doplňte jim aktivity ručně.",
+      "NeedsDdbImporter": "DDB Importer pro ně má automatizaci, ale funguje jen s nainstalovaným a zapnutým DDB Importerem. Importovaly se tak, jak je poslalo Arkanum.",
+      "RulesFailed": "Pravidla z DDB Importeru se na ně nepodařilo použít. Importovaly se tak, jak je poslalo Arkanum.",
+      "RulesUnavailable": "Pravidla z DDB Importeru se nepodařilo načíst, předměty se importovaly tak, jak je poslalo Arkanum. Podrobnosti jsou v konzoli prohlížeče."
     },
     "Error": {
       "NotConfigured": "Zadejte adresu Arkanum a API token v nastavení modulu.",

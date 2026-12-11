@@ -12,9 +12,9 @@ const options = {
   format: "esm",
   platform: "browser",
   target: "es2022",
-  sourcemap: true,
+  sourcemap: !process.argv.includes("--release"),
   keepNames: true,
-  minify: process.argv.includes("--minify"),
+  minify: process.argv.includes("--release"),
   plugins: [ddbEsbuildPlugin],
   logLevel: "warning",
 };

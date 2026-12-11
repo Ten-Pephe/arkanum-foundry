@@ -54,10 +54,14 @@ export function installDdbRuntime(
   vendor: DdbVendor,
   config: { DDBI?: unknown },
   readSetting: (moduleId: string, key: string) => unknown,
+  installedSetting: (key: string) => unknown = () => undefined,
 ): void {
   config.DDBI ??= initialDdbConfig();
   vendor.logger.setLevelOverride("ERR");
   const defaults = settingDefaults(vendor);
-  vendor.utils.getSetting = (key: string, moduleId: string = DDB_MODULE_ID): unknown =>
-    moduleId === DDB_MODULE_ID ? defaults[key] : readSetting(moduleId, key);
+  vendor.utils.getSetting = (key: string, moduleId: string = DDB_MODULE_ID): unknown => {
+    if (moduleId !== DDB_MODULE_ID) return readSetting(moduleId, key);
+    if (key in SETTING_OVERRIDES) return SETTING_OVERRIDES[key];
+    return installedSetting(key) ?? defaults[key];
+  };
 }

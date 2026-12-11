@@ -6,6 +6,8 @@
   "license": "MIT",
   "scripts": {
     "build": "node esbuild.config.mjs",
+    "build:release": "node esbuild.config.mjs --release",
+    "package": "npm run build:release && node scripts/package.mjs",
     "watch": "node esbuild.config.mjs --watch",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

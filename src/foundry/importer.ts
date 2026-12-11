@@ -4,11 +4,11 @@ import { parseCharacterExport, type CharacterExport } from "../export/schema.js"
 import { mapExport, planUpdate, type ExistingItem } from "../mapper/index.js";
 import { MODULE_ID } from "../mapper/foundry-data.js";
 import { uploadPortrait } from "./portrait.js";
-import { enrichMapped } from "./enrichment.js";
+import { enrichMapped, NO_ENRICHMENT, type EnrichmentReport } from "./enrichment.js";
 import { readConnection, useDdbRules } from "./settings.js";
 
 export type ImportOutcome =
-  | { ok: true; actor: any; withoutRules: string[]; created: boolean }
+  | { ok: true; actor: any; withoutRules: string[]; enrichment: EnrichmentReport; created: boolean }
   | { ok: false; error: ClientError | { kind: "write"; message: string } };
 
 export function importedCharacterId(actor: any): string | null {
@@ -80,7 +80,8 @@ export async function importFile(text: string, target: any = null): Promise<Impo
 async function importExport(data: CharacterExport, target: any): Promise<ImportOutcome> {
   const portrait = await uploadPortrait(data.source.characterId, data.character.portrait);
   const base = mapExport(data, portrait);
-  const mapped = useDdbRules() ? await enrichMapped(base, data) : base;
+  const mapped = useDdbRules() ? await enrichMapped(base, data) : { ...base, enrichment: NO_ENRICHMENT };
+  const report = { withoutRules: mapped.withoutRules, enrichment: mapped.enrichment };
   const existing = target ?? findImportedActor(data.source.characterId);
 
   try {
@@ -89,10 +90,10 @@ async function importExport(data: CharacterExport, target: any): Promise<ImportO
         { ...mapped.actor, items: mapped.items },
         { keepId: true },
       );
-      return { ok: true, actor, withoutRules: mapped.withoutRules, created: true };
+      return { ok: true, actor, ...report, created: true };
     }
     await applyUpdate(existing, mapped, data.source.characterId, portrait);
-    return { ok: true, actor: existing, withoutRules: mapped.withoutRules, created: false };
+    return { ok: true, actor: existing, ...report, created: false };
   } catch (error) {
     return {
       ok: false,
