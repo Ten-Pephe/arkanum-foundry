@@ -28,7 +28,7 @@ async function applyUpdate(
 ): Promise<void> {
   const snapshot = actor.toObject();
   const currentItems: ExistingItem[] = snapshot.items;
-  const plan = planUpdate(mapped, currentItems, characterId);
+  const plan = planUpdate(mapped, currentItems, characterId, Object.keys(snapshot.system?.tools ?? {}));
   try {
     await actor.update(portrait ? { ...plan.actorUpdate, img: portrait } : plan.actorUpdate);
     if (plan.deleteIds.length > 0) await actor.deleteEmbeddedDocuments("Item", plan.deleteIds);

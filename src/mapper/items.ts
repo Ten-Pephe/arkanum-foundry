@@ -80,7 +80,9 @@ function commonSystem(item: ExportItem): Record<string, unknown> {
     uses: {
       spent: 0,
       max: item.uses?.max ?? "",
-      recovery: (item.uses?.recovery ?? []).map((entry) => ({ ...entry })),
+      recovery: (item.uses?.recovery ?? []).map((entry) =>
+        entry.type === "formula" ? { ...entry } : { period: entry.period, type: entry.type },
+      ),
     },
     activities: needsUsageActivity(item) ? usageActivity(item) : buildActivities(item),
   };
@@ -204,10 +206,13 @@ function typeSystem(item: ExportItem): { type: string; system: Record<string, un
 }
 
 function withDefaultMechanics(item: ExportItem): ExportItem {
-  if (item.kind !== "weapon" || item.mechanics.length > 0) return item;
+  if (item.kind !== "weapon") return item;
+  if (item.mechanics.length > 0)
+    return { ...item, activation: item.activation ?? { type: "action", value: 1, condition: "" } };
   const ranged = item.weaponType === "simpleR" || item.weaponType === "martialR";
   return {
     ...item,
+    activation: item.activation ?? { type: "action", value: 1, condition: "" },
     mechanics: [
       {
         kind: "attack",

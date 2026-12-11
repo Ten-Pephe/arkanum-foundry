@@ -65,10 +65,20 @@ function withPlayState(next: FoundryItemData, previous: ExistingItem | undefined
   return { ...next, system };
 }
 
+function withRemovedTools(
+  system: Record<string, unknown>,
+  existingToolKeys: readonly string[],
+): Record<string, unknown> {
+  const tools = { ...(system.tools as Record<string, unknown>) };
+  for (const key of existingToolKeys) tools[key] ??= { value: 0 };
+  return { ...system, tools };
+}
+
 export function planUpdate(
   mapped: MappedCharacter,
   existingItems: readonly ExistingItem[],
   characterId: string,
+  existingToolKeys: readonly string[] = [],
 ): UpdatePlan {
   const previousBySource = new Map<string, ExistingItem>();
   const deleteIds: string[] = [];
@@ -83,5 +93,9 @@ export function planUpdate(
     return withPlayState(item, previousBySource.get(`${item.type}:${sourceId}`));
   });
   const { name, system, flags } = mapped.actor;
-  return { actorUpdate: { name, system, flags }, deleteIds, createItems };
+  return {
+    actorUpdate: { name, system: withRemovedTools(system, existingToolKeys), flags },
+    deleteIds,
+    createItems,
+  };
 }

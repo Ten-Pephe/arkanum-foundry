@@ -1,4 +1,4 @@
-import type { CharacterExport, ExportClass } from "../export/schema.js";
+import { skillSchema, type CharacterExport, type ExportClass } from "../export/schema.js";
 import { importFlags, MODULE_ID, type FoundryActorData, type FoundryItemData } from "./foundry-data.js";
 import { stableId } from "./ids.js";
 
@@ -25,7 +25,7 @@ function abilities(character: CharacterExport["character"]): Record<string, unkn
 }
 
 function skills(character: CharacterExport["character"]): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(character.skills).map(([key, value]) => [key, { value }]));
+  return Object.fromEntries(skillSchema.options.map((key) => [key, { value: character.skills[key] ?? 0 }]));
 }
 
 function tools(character: CharacterExport["character"]): Record<string, unknown> {

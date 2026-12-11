@@ -16,11 +16,10 @@ export function damagePart(part: DamagePart): Record<string, unknown> {
 
 function consumption(item: ExportItem, isFirst: boolean): Record<string, unknown> {
   const usesItem = item.uses !== undefined && item.uses.max !== "" && isFirst;
-  const leveledSpell = item.kind === "spell" && item.level > 0;
   return {
     targets: usesItem ? [{ type: "itemUses", target: "", value: "1", scaling: {} }] : [],
-    scaling: { allowed: leveledSpell, max: "" },
-    spellSlot: leveledSpell,
+    scaling: { allowed: false, max: "" },
+    spellSlot: true,
   };
 }
 

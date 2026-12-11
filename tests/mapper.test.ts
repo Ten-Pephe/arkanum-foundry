@@ -120,13 +120,12 @@ describe("spells", () => {
       types: ["fire"],
       scaling: { mode: "whole", number: 1 },
     });
-    expect(save.consumption).toMatchObject({ spellSlot: true, scaling: { allowed: true } });
+    expect(save.consumption).toMatchObject({ spellSlot: true, scaling: { allowed: false } });
   });
 
-  it("Fire Bolt: ranged spell attack, cantrip uses no slot", () => {
+  it("Fire Bolt: ranged spell attack, always prepared", () => {
     const [attack] = activities(item(mapped, "Fire Bolt"));
     expect(attack.attack.type).toEqual({ value: "ranged", classification: "spell" });
-    expect(attack.consumption.spellSlot).toBe(false);
     expect(item(mapped, "Fire Bolt").system.prepared).toBe(2);
   });
 
@@ -228,6 +227,12 @@ describe("planUpdate", () => {
     const nextClass = plan.createItems.find((entry) => entry.name === "Fighter")!;
     expect(nextClass.system).toMatchObject({ levels: 5, hd: { spent: 1 } });
     expect(plan.actorUpdate.system).not.toHaveProperty("attributes.hp.value");
+    data.character.skills = { ath: 1 };
+    const dropped = planUpdate(mapExport(data, null), existing, "chr_fighter01");
+    expect((dropped.actorUpdate.system as any).skills.itm).toEqual({ value: 0 });
+    data.character.tools = {};
+    const noTools = planUpdate(mapExport(data, null), existing, "chr_fighter01", ["smith"]);
+    expect((noTools.actorUpdate.system as any).tools.smith).toEqual({ value: 0 });
     expect((plan.actorUpdate.flags[MODULE_ID] as { characterId: string }).characterId).toBe("chr_fighter01");
   });
 
