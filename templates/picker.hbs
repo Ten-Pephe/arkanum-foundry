@@ -2,6 +2,7 @@
   {{#if targetName}}<p class="hint">{{localize "ARKANUM.Picker.UpdateTarget" name=targetName}}</p>{{/if}}
   <div class="toolbar">
     <button type="button" data-action="refresh"><i class="fa-solid fa-rotate"></i> {{localize "ARKANUM.Picker.Refresh"}}</button>
+    <button type="button" data-action="importFile"><i class="fa-solid fa-file-import"></i> {{localize "ARKANUM.Picker.ImportFile"}}</button>
     <button type="button" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "ARKANUM.Picker.Settings"}}</button>
   </div>
   {{#if (eq state.status "loading")}}

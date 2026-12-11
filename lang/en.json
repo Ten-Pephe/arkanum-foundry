@@ -20,6 +20,7 @@
     "Picker": {
       "Title": "Arkanum characters",
       "Refresh": "Refresh",
+      "ImportFile": "Import from file",
       "Settings": "Settings",
       "Loading": "Loading your characters…",
       "Level": "Level",

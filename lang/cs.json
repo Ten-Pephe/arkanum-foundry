@@ -20,6 +20,7 @@
     "Picker": {
       "Title": "Postavy z Arkanum",
       "Refresh": "Obnovit",
+      "ImportFile": "Importovat ze souboru",
       "Settings": "Nastavení",
       "Loading": "Načítám vaše postavy…",
       "Level": "Úroveň",

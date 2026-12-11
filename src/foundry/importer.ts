@@ -1,5 +1,6 @@
 import type { ClientError } from "./client.js";
 import { fetchCharacterExport } from "./client.js";
+import { parseCharacterExport, type CharacterExport } from "../export/schema.js";
 import { mapExport, planUpdate, type ExistingItem } from "../mapper/index.js";
 import { MODULE_ID } from "../mapper/foundry-data.js";
 import { uploadPortrait } from "./portrait.js";
@@ -57,7 +58,25 @@ async function restore(actor: any, snapshot: any, importedIds: readonly string[]
 export async function importCharacter(characterId: string, target: any = null): Promise<ImportOutcome> {
   const result = await fetchCharacterExport(readConnection(), characterId);
   if (!result.ok) return { ok: false, error: result.error };
-  const data = result.value;
+  return importExport(result.value, target);
+}
+
+export async function importFile(text: string, target: any = null): Promise<ImportOutcome> {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { ok: false, error: { kind: "invalid", issues: ["file is not JSON"] } };
+  }
+  const parsed = parseCharacterExport(json);
+  if (parsed.ok) return importExport(parsed.value, target);
+  if (parsed.reason === "unsupportedVersion") {
+    return { ok: false, error: { kind: "unsupportedVersion", version: parsed.version } };
+  }
+  return { ok: false, error: { kind: "invalid", issues: parsed.issues } };
+}
+
+async function importExport(data: CharacterExport, target: any): Promise<ImportOutcome> {
   const portrait = await uploadPortrait(data.source.characterId, data.character.portrait);
   const mapped = mapExport(data, portrait);
   const existing = target ?? findImportedActor(data.source.characterId);

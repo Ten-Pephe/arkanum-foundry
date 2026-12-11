@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../mapper/foundry-data.js";
 import { fetchCharacterList } from "./client.js";
-import { findImportedActor, importCharacter } from "./importer.js";
+import { findImportedActor, importCharacter, importFile, type ImportOutcome } from "./importer.js";
 import { errorMessageKey } from "./messages.js";
 import { pickerRows, type PickerRow } from "./picker-model.js";
 import { readConnection } from "./settings.js";
@@ -20,6 +20,7 @@ export class CharacterPicker extends HandlebarsApplicationMixin(ApplicationV2) {
       import: CharacterPicker.#onImport,
       refresh: CharacterPicker.#onRefresh,
       settings: CharacterPicker.#onSettings,
+      importFile: CharacterPicker.#onImportFile,
     },
   };
 
@@ -74,7 +75,24 @@ export class CharacterPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
     const outcome = await importCharacter(characterId, this.#target);
     this.#busy.delete(characterId);
+    await this.#finish(outcome);
+  }
+
+  static async #onImportFile(this: CharacterPicker): Promise<void> {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/json,.json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      await this.#finish(await importFile(await file.text(), this.#target));
+    });
+    input.click();
+  }
+
+  async #finish(outcome: ImportOutcome): Promise<void> {
     if (!outcome.ok) {
+      if (outcome.error.kind === "invalid") console.warn(`${MODULE_ID} |`, outcome.error.issues);
       ui.notifications.error(game.i18n.localize(errorMessageKey(outcome.error)));
       this.render();
       return;
